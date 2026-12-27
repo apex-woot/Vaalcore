@@ -68,7 +68,7 @@
     { capture: true },
   );
 
-  window.kalandraHost = {
+  window.vaalcoreHost = {
     setOverlayKey: (key) => {
       overlayKey = key;
     },

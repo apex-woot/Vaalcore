@@ -4,7 +4,7 @@
     :hideable="false"
     :removable="false"
     readonly
-    title="Kalandra"
+    title="Vaalcore"
   >
     <div class="widget-default-style">
       <div class="p-1 flex gap-1 items-center text-base">

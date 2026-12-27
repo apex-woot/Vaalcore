@@ -1,4 +1,4 @@
-# Kalandra engineering rules
+# Vaalcore engineering rules
 
 Every agent and every person working in this repo follows these rules. A change that breaks one of them is **not
 done**, even when it works. This file is the contract. The detail is in `docs/dev/`, starting at
@@ -12,8 +12,9 @@ whole codebase in view to make one change means a boundary is missing: say so ra
 
 A Path of Exile 2 overlay for price checking items, with widgets for maps, stash search, XP tracking and more.
 Kalandra continues [Exiled Exchange 2](https://github.com/Kvan7/Exiled-Exchange-2), which is a fork of
-[Awakened PoE Trade](https://github.com/SnosMe/awakened-poe-trade). `origin` is `davidcristian/Kalandra`. One Electron
-app in three parts, plus a data tool and a docs site:
+[Awakened PoE Trade](https://github.com/SnosMe/awakened-poe-trade). This repo is Vaalcore, a fork of
+`davidcristian/Kalandra` whose app is `host/`. The docs still call it Kalandra. One Electron app in three parts, plus
+a data tool and a docs site:
 
 - `main/`: the Electron main process (TypeScript, bundled by esbuild): hotkeys, key presses, the overlay window, the
   clipboard, the game's config and client log, the HTTP proxy to the trade sites, auto update and the tray.

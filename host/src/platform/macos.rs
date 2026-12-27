@@ -1,5 +1,6 @@
 mod access;
 mod input;
+mod login;
 
 use std::ptr::NonNull;
 use std::time::{Duration, Instant};
@@ -26,6 +27,7 @@ use crate::messages::Rect;
 
 pub use access::*;
 pub use input::*;
+pub use login::*;
 
 const GAME_BUNDLE: &str = "com.GGG.PathOfExile2";
 
@@ -59,7 +61,7 @@ define_class!(
     // SAFETY: NSPanel has no rules for a subclass that this one breaks, and it has no Drop.
     #[unsafe(super(NSPanel))]
     #[thread_kind = MainThreadOnly]
-    #[name = "KalandraOverlay"]
+    #[name = "VaalcoreOverlay"]
     struct OverlayPanel;
 
     impl OverlayPanel {

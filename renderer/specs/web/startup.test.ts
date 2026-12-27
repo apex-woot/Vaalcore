@@ -44,7 +44,7 @@ describe("startApp", () => {
     expect(logged[0]).toContain(error);
     expect(shown).toHaveLength(1);
     expect(shown[0]).toContain(
-      "Kalandra cannot start: Cannot load data/en/items.ndjson (status 404)",
+      "Vaalcore cannot start: Cannot load data/en/items.ndjson (status 404)",
     );
     expect(shown[0]).toContain("install the latest version over this one");
   });
@@ -53,6 +53,6 @@ describe("startApp", () => {
     // eslint-disable-next-line prefer-promise-reject-errors -- the test checks a reason that is not an Error
     await startApp(() => Promise.reject("no socket"), show);
 
-    expect(shown[0]).toContain("Kalandra cannot start: no socket");
+    expect(shown[0]).toContain("Vaalcore cannot start: no socket");
   });
 });

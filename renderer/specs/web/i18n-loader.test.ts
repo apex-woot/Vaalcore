@@ -59,7 +59,7 @@ describe("loadLang", () => {
     await loadLang("de");
 
     expect(plugin.global.locale.value).toBe("de");
-    expect(plugin.global.t("settings.title")).toBe("Einstellungen - Kalandra");
+    expect(plugin.global.t("settings.title")).toBe("Einstellungen - Vaalcore");
   });
 
   it("shows the English text for a key that the language does not have", async () => {
@@ -88,7 +88,7 @@ describe("loadLang", () => {
     await loadLang("fr");
 
     expect(plugin.global.getLocaleMessage("de")).toEqual({});
-    expect(plugin.global.t("settings.title")).toBe("Paramètres - Kalandra");
+    expect(plugin.global.t("settings.title")).toBe("Paramètres - Vaalcore");
   });
 
   it("keeps the language when the file of the new language does not load", async () => {
@@ -103,7 +103,7 @@ describe("loadLang", () => {
 
     expect(plugin.global.locale.value).toBe("de");
     expect(document.documentElement.lang).toBe("de");
-    expect(plugin.global.t("settings.title")).toBe("Einstellungen - Kalandra");
+    expect(plugin.global.t("settings.title")).toBe("Einstellungen - Vaalcore");
   });
 });
 

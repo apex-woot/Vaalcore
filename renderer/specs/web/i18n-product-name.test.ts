@@ -2,7 +2,7 @@ import { present } from "@specs/present";
 import { describe, expect, it } from "vitest";
 import { readMessages, TRANSLATIONS } from "./app-i18n";
 
-const PRODUCT_NAME = "Kalandra";
+const PRODUCT_NAME = "Vaalcore";
 
 describe("the product name in translated UI text", () => {
   const named = [...readMessages("en")]

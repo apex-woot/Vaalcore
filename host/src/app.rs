@@ -22,7 +22,7 @@ use crate::platform::{self, Panel, Wheel};
 use crate::tracker::{Step, Tracker};
 use crate::views::{BrowserEvent, PageMessage, Views};
 use crate::worker::Worker;
-use crate::{files, game_input, proxy};
+use crate::{autostart, files, game_input, proxy};
 
 /// How often the host looks at the active program and the Alt key.
 const LOOK_TIME: Duration = Duration::from_millis(100);
@@ -132,10 +132,10 @@ impl App {
         app.log(&format!("info {system} / v{}", env!("CARGO_PKG_VERSION")));
         if app.needs_permission {
             app.menu.set_needs_permission(true);
-            app.log("warn [App] Kalandra cannot copy items until it is on in System Settings, Privacy & Security, Accessibility");
+            app.log("warn [App] Vaalcore cannot copy items until it is on in System Settings, Privacy & Security, Accessibility");
         }
         if platform::is_paste_guarded() {
-            app.log("warn [App] macOS asks before each paste. Allow Kalandra in System Settings, Privacy & Security, Paste from Other Apps");
+            app.log("warn [App] macOS asks before each paste. Allow Vaalcore in System Settings, Privacy & Security, Paste from Other Apps");
         }
         Ok(app)
     }
@@ -404,6 +404,10 @@ impl App {
         self.menu.set_overlay_key(&new.overlay_key);
         let log = given(&new.client_log).map(PathBuf::from).or_else(files::client_log);
         self.client_log.follow(log.filter(|_| new.read_client_log));
+
+        if let Err(error) = autostart::set(new.start_with_game) {
+            self.log(&format!("error [App] Cannot change the start with the game: {error}"));
+        }
 
         self.stop_input();
         self.hotkeys.set(&new.shortcuts, self.show_mods);

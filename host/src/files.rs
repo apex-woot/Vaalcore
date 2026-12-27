@@ -1,6 +1,6 @@
 //! The user's settings and images, and the files of the game.
 
-use std::fs;
+use std::fs::{self, File, TryLockError};
 use std::io::{self, ErrorKind, Write};
 use std::path::{Component, Path, PathBuf};
 use std::thread::sleep;
@@ -11,6 +11,14 @@ use serde_json::{Value, json};
 /// The folder that the Electron app uses too, so its settings carry over.
 pub fn data_folder() -> PathBuf {
     support_folder().join("kalandra")
+}
+
+/// Takes a lock that the system frees when the program ends, or returns none when another program has it.
+pub fn lock(name: &str) -> Option<io::Result<File>> {
+    let file = File::create(data_folder().join(name));
+    let is_taken = matches!(file.as_ref().map(File::try_lock), Ok(Err(TryLockError::WouldBlock)));
+    // A disk that cannot hold the lock must not stop the program
+    (!is_taken).then_some(file)
 }
 
 /// The built page: in the bundle of a Mac app, beside the program elsewhere, or in the repo for a developer.
@@ -281,7 +289,7 @@ pub mod tests {
     pub fn temporary_folder() -> PathBuf {
         static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
         let number = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let folder = std::env::temp_dir().join(format!("kalandra-{}-{number}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("vaalcore-{}-{number}", std::process::id()));
         fs::create_dir_all(&folder).unwrap();
         folder
     }

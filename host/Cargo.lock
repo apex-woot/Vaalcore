@@ -1230,31 +1230,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "kalandra"
-version = "0.27.3"
-dependencies = [
- "arboard",
- "block2",
- "global-hotkey",
- "gtk",
- "md5",
- "objc2",
- "objc2-app-kit",
- "objc2-core-foundation",
- "objc2-core-graphics",
- "objc2-foundation",
- "png",
- "serde",
- "serde_json",
- "tao",
- "tray-icon",
- "ureq",
- "windows-sys 0.101.0",
- "wry",
- "x11rb 0.14.0",
-]
-
-[[package]]
 name = "keyboard-types"
 version = "0.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2592,6 +2567,31 @@ name = "utf_types"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3a3b425286980a367278453f3b6d28cdcb134b574e5a35824a6ff5eebad50bb6"
+
+[[package]]
+name = "vaalcore"
+version = "0.27.3"
+dependencies = [
+ "arboard",
+ "block2",
+ "global-hotkey",
+ "gtk",
+ "md5",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "objc2-foundation",
+ "png",
+ "serde",
+ "serde_json",
+ "tao",
+ "tray-icon",
+ "ureq",
+ "windows-sys 0.101.0",
+ "wry",
+ "x11rb 0.14.0",
+]
 
 [[package]]
 name = "version-compare"

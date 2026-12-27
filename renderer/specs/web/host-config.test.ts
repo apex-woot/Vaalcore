@@ -66,6 +66,7 @@ describe("the settings that pushHostConfig() sends to main", () => {
     config.readClientLog = true;
     config.alwaysShowOverlay = true;
     config.hideOverlayOnBlur = true;
+    config.startWithGame = true;
     config.enableAlphas = true;
     config.alphas = ["library"];
     widgetOf<PriceCheckWidget>(config, "price-check").initialDelay = 120;
@@ -94,6 +95,7 @@ describe("the settings that pushHostConfig() sends to main", () => {
       stashCapture: false,
       expeditionPrices: true,
       language: "de",
+      startWithGame: true,
     } satisfies HostConfig);
   });
 

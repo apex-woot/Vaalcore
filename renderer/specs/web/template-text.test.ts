@@ -15,7 +15,7 @@ const TEXT_ATTRIBUTES = ["title", "placeholder", "label", "alt", "aria-label"];
 // Text that is the same in every language
 const ALLOWED = new Set([
   // Product and site names
-  "Kalandra",
+  "Vaalcore",
   "poe.ninja",
   "www.pathofexile.com",
   "r/pathofexile2",

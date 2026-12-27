@@ -1,6 +1,7 @@
 //! Linux with X11, or with Wayland's X server, in which the game runs too.
 
 mod input;
+mod login;
 
 use std::process::Command;
 
@@ -23,6 +24,7 @@ use super::Front;
 use crate::messages::Rect;
 
 pub use input::*;
+pub use login::*;
 
 pub const PERMISSION_PAGE: &str = "";
 
@@ -178,7 +180,7 @@ pub struct Panel {
 impl Panel {
     pub fn new<T>(target: &EventLoopWindowTarget<T>) -> Self {
         let window = WindowBuilder::new()
-            .with_title("Kalandra")
+            .with_title("Vaalcore")
             .with_transparent(true)
             .with_decorations(false)
             .with_skip_taskbar(true)

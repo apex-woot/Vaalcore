@@ -109,7 +109,7 @@ impl Views {
             // The page knows from the word Electron that it is in the overlay (Host.isElectron). The word Windows would
             // switch on the reading of the screen, which this host does not have (canCapture).
             .with_user_agent(concat!(
-                "Mozilla/5.0 Kalandra/",
+                "Mozilla/5.0 Vaalcore/",
                 env!("CARGO_PKG_VERSION"),
                 " Electron"
             ))
@@ -134,11 +134,11 @@ impl Views {
 
     fn run(&self, function: &str, argument: &Value) {
         // The page is missing for a moment while it loads, and then asks for its state itself
-        let _ = self.page.evaluate_script(&format!("window.kalandraHost?.{function}({argument})"));
+        let _ = self.page.evaluate_script(&format!("window.vaalcoreHost?.{function}({argument})"));
     }
 
     fn send_browser_event(&self, name: &str, detail: Value) {
-        let script = format!("window.kalandraHost?.browserEvent({}, {detail})", json!(name));
+        let script = format!("window.vaalcoreHost?.browserEvent({}, {detail})", json!(name));
         let _ = self.page.evaluate_script(&script);
     }
 
@@ -229,6 +229,9 @@ impl Views {
     pub fn store_cookies(&self, host: &str, lines: &[String]) {
         for line in lines {
             let Ok(mut cookie) = wry::cookie::Cookie::parse(line.clone()) else { continue };
+            if cookie.domain().is_some_and(|domain| !proxy::may_set_domain(host, domain)) {
+                continue;
+            }
             // wry takes off one dot, and without a dot the cookie would not reach the subdomains
             let domain = cookie.domain().map_or(host.to_owned(), |domain| format!("..{domain}"));
             cookie.set_domain(domain);

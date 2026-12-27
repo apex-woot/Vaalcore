@@ -5,7 +5,7 @@ export function warnIfNewerConfig(saved: number, current: number): void {
   if (saved > current) {
     logToMain(
       "warn",
-      `config.json is from a newer version of Kalandra: its config version is ${saved}, above this version's ${current}. Kalandra uses it as it is and runs no upgrade step.`,
+      `config.json is from a newer version of Vaalcore: its config version is ${saved}, above this version's ${current}. Vaalcore uses it as it is and runs no upgrade step.`,
     );
   }
 }

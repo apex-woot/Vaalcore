@@ -1,8 +1,8 @@
-# host/: Kalandra without Electron
+# host/: Vaalcore, the app without Electron
 
 A Rust program that shows the page of `renderer/` over the game with the web view of the system: WebKit on a Mac,
-WebView2 on Windows and WebKitGTK on Linux. It does the work of `main/` and keeps its settings in the same folder, so
-both apps use the same `config.json`.
+WebView2 on Windows and WebKitGTK on Linux. It does the work of `main/` and keeps its settings in the `kalandra`
+folder of the Electron app, so both apps use the same `config.json`.
 
 ## Build
 
@@ -13,16 +13,25 @@ Ayatana AppIndicator and libxdo.
 host/package.sh
 ```
 
-It writes `host/dist/Kalandra.app` on a Mac and the folder `host/dist/Kalandra` elsewhere. Each system builds its own
+It writes `host/dist/Vaalcore.app` on a Mac and the folder `host/dist/Vaalcore` elsewhere. Each system builds its own
 package. `cargo test` in `host/` runs the tests.
 
 ## First start on a Mac
 
-Turn Kalandra on in System Settings, Privacy & Security, Accessibility. Without it macOS drops the key presses that
+Turn Vaalcore on in System Settings, Privacy & Security, Accessibility. Without it macOS drops the key presses that
 copy an item. The menu bar icon shows `!` until then, and the app works as soon as the permission is on. If the
 Electron app is also installed, quit it first, since only one program can hold a hotkey.
 
 The app finds the log and the config of the Mac game by itself.
+
+## Start with the game
+
+Turn on "Start Vaalcore when Path of Exile 2 starts" in Settings, General. At each login the system then starts the
+program with `--wait-for-game`. That watcher takes about 2.5 MB, has no page, and opens the app each time the game
+starts. It is a launch agent on a Mac, a `Run` value in the registry on Windows, and a file in `~/.config/autostart` on
+Linux. On a Mac it knows only the native game. Elsewhere it looks for a window with the title "Path of Exile 2".
+
+After you move the app, open it once, so that the system gets the new place.
 
 ## What it does not have
 

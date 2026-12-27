@@ -22,17 +22,17 @@ const MAX_RESPONSE_BYTES: u64 = 64 << 20;
 /// The trade site checks that its cookies come back with the user agent that got them, so the built-in browser has it too.
 pub const USER_AGENT: &str = if cfg!(windows) {
     concat!(
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Kalandra/",
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Vaalcore/",
         env!("CARGO_PKG_VERSION")
     )
 } else if cfg!(target_os = "macos") {
     concat!(
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Kalandra/",
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Vaalcore/",
         env!("CARGO_PKG_VERSION")
     )
 } else {
     concat!(
-        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) Kalandra/",
+        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) Vaalcore/",
         env!("CARGO_PKG_VERSION")
     )
 };
@@ -51,6 +51,13 @@ pub fn target(host_and_path: &str) -> Option<String> {
     // The authority holds a user name and a port too, so a host with either is not in the list
     let is_prices = uri.authority()?.as_str() == PRICE_HOST;
     (is_prices || is_trade_site(&url)).then_some(url)
+}
+
+/// Returns whether a site may set a cookie for a domain: its own or a parent, but not a whole ending such as `com`.
+pub fn may_set_domain(host: &str, domain: &str) -> bool {
+    let domain = domain.to_ascii_lowercase();
+    domain.contains('.')
+        && host.strip_suffix(&*domain).is_some_and(|rest| rest.is_empty() || rest.ends_with('.'))
 }
 
 /// Returns whether a browser sends a cookie to an `https` address: same domain or a parent of it, and same folder.
@@ -143,6 +150,15 @@ fn page_headers(headers: &HeaderMap) -> HeaderMap {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_site_sets_cookies_only_for_its_own_domain() {
+        assert!(may_set_domain("www.pathofexile.com", "pathofexile.com"));
+        assert!(may_set_domain("www.pathofexile.com", "WWW.pathofexile.com"));
+        for other in ["com", "exile.com", "jp.pathofexile.com", "poe.kakaogames.com"] {
+            assert!(!may_set_domain("www.pathofexile.com", other), "{other}");
+        }
+    }
 
     #[test]
     fn reaches_only_known_hosts() {

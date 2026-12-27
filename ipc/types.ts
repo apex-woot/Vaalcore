@@ -17,6 +17,8 @@ export interface HostConfig {
   stashCapture: boolean;
   expeditionPrices: boolean;
   language: string;
+  /** Only `host/` uses it. */
+  startWithGame?: boolean;
 }
 
 export interface ShortcutAction {

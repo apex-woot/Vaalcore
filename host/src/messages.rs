@@ -19,6 +19,8 @@ pub struct HostConfig {
     pub window_title: String,
     pub read_client_log: bool,
     pub always_show_overlay: bool,
+    #[serde(default)]
+    pub start_with_game: bool,
 }
 
 impl HostConfig {

@@ -105,7 +105,7 @@ pub fn copy_item(options: &CopyOptions) -> Result<Option<String>, arboard::Error
     let needs_marker = count.is_none();
     let before = if options.restores || needs_marker { read_clipboard().ok() } else { None };
     if needs_marker {
-        write_clipboard("Kalandra waits for the game")?;
+        write_clipboard("Vaalcore waits for the game")?;
     }
     let mut keys = options.show_mods.with_ctrl().keys();
     if !cfg!(target_os = "macos") {

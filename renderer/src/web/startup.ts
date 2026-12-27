@@ -6,7 +6,7 @@ export async function startApp(
   try {
     await steps();
   } catch (error) {
-    console.error("[startup] Kalandra cannot start:", error);
+    console.error("[startup] Vaalcore cannot start:", error);
     showError(startupErrorMessage(error));
   }
 }
@@ -15,7 +15,7 @@ export async function startApp(
 function startupErrorMessage(error: unknown): string {
   const reason = error instanceof Error ? error.message : String(error);
   return [
-    `Kalandra cannot start: ${reason}`,
-    "Restart Kalandra. If this message shows again, install the latest version over this one. Your settings are kept.",
+    `Vaalcore cannot start: ${reason}`,
+    "Restart Vaalcore. If this message shows again, install the latest version over this one. Your settings are kept.",
   ].join("\n\n");
 }

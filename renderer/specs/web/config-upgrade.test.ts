@@ -1192,7 +1192,7 @@ describe("initConfig", () => {
     expect(loaded).toEqual(config);
     expect(warnings).toEqual([]);
     expect(mainLog).toEqual([
-      `warn config.json is from a newer version of Kalandra: its config version is ${CURRENT + 1}, above this version's ${CURRENT}. Kalandra uses it as it is and runs no upgrade step.`,
+      `warn config.json is from a newer version of Vaalcore: its config version is ${CURRENT + 1}, above this version's ${CURRENT}. Vaalcore uses it as it is and runs no upgrade step.`,
     ]);
   });
 

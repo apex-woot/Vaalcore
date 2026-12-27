@@ -38,7 +38,7 @@ pub fn send_key(key: Key, is_down: bool, _held: &[Key]) {
     with_server(|server| server.press(symbol(key), is_down).ok());
 }
 
-/// Releases the key of a hotkey that the user still holds, since the X server sends every key to Kalandra until then.
+/// Releases the key of a hotkey that the user still holds, since the X server sends every key to Vaalcore until then.
 pub fn release_hotkey() {
     with_server(|server| server.release_held().ok());
 }

@@ -13,10 +13,10 @@ use wry::http::{HeaderValue, Method, Request, Response, StatusCode, header};
 use crate::files::{self, ConfigStore};
 use crate::proxy;
 
-pub const SCHEME: &str = "kalandra";
+pub const SCHEME: &str = "vaalcore";
 /// Windows gives a custom scheme an `http` address.
 pub const ORIGIN: &str =
-    if cfg!(windows) { "http://kalandra.localhost" } else { "kalandra://localhost" };
+    if cfg!(windows) { "http://vaalcore.localhost" } else { "vaalcore://localhost" };
 
 /// The rules of `renderer/content-security-policy.ts`.
 const SECURITY_POLICY: &str = "default-src 'self'; script-src 'self'; \

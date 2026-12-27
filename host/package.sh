@@ -15,19 +15,19 @@ cargo build --release
 rm -rf dist
 mkdir dist
 if [ "$(uname)" != Darwin ]; then
-  mkdir dist/Kalandra
-  cp target/release/kalandra* dist/Kalandra/
-  rm -f dist/Kalandra/*.d dist/Kalandra/*.pdb
-  cp -r ../renderer/dist dist/Kalandra/page
-  find dist/Kalandra/page -name '*.map' -delete
-  cp -r ../LICENSE* dist/Kalandra/
+  mkdir dist/Vaalcore
+  cp target/release/vaalcore* dist/Vaalcore/
+  rm -f dist/Vaalcore/*.d dist/Vaalcore/*.pdb
+  cp -r ../renderer/dist dist/Vaalcore/page
+  find dist/Vaalcore/page -name '*.map' -delete
+  cp -r ../LICENSE* dist/Vaalcore/
   exit
 fi
 
-app=dist/Kalandra.app
+app=dist/Vaalcore.app
 version=$(awk -F '"' '/^version/ { print $2; exit }' Cargo.toml)
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-cp target/release/kalandra "$app/Contents/MacOS/Kalandra"
+cp target/release/vaalcore "$app/Contents/MacOS/Vaalcore"
 cp -r ../main/build/icons/icon.icns ../LICENSE* "$app/Contents/Resources/"
 rsync -a --exclude '*.map' ../renderer/dist/ "$app/Contents/Resources/page/"
 sed "s/VERSION/$version/" Info.plist > "$app/Contents/Info.plist"

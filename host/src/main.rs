@@ -1,9 +1,10 @@
-//! The host of Kalandra's page: a small native program instead of Electron.
+//! Vaalcore: the page of Kalandra over the game, in a small native program instead of Electron.
 
 // Windows otherwise opens a console beside the program
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app;
+mod autostart;
 mod client_log;
 mod files;
 mod game_input;
@@ -19,7 +20,6 @@ mod tracker;
 mod views;
 mod worker;
 
-use std::fs::{File, TryLockError};
 use std::time::Instant;
 
 use tao::event::{Event, StartCause};
@@ -27,12 +27,14 @@ use tao::event_loop::{ControlFlow, EventLoopBuilder};
 
 fn main() {
     let _ = std::fs::create_dir_all(files::data_folder());
-    // Two programs would write over each other's settings
-    let lock = File::create(files::data_folder().join("host.lock"));
-    if let Ok(Err(TryLockError::WouldBlock)) = lock.as_ref().map(File::try_lock) {
-        eprintln!("Kalandra already runs");
-        return;
+    if std::env::args().any(|argument| argument == autostart::WATCH) {
+        return autostart::watch();
     }
+    // Two programs would write over each other's settings
+    let Some(lock) = files::lock("host.lock") else {
+        eprintln!("Vaalcore already runs");
+        return;
+    };
     platform::prepare();
     #[allow(unused_mut, reason = "only a Mac sets the policy")]
     let mut events = EventLoopBuilder::<app::HostEvent>::with_user_event().build();
@@ -52,7 +54,7 @@ fn main() {
             Event::NewEvents(StartCause::Init) => match app::App::new(target, proxy.clone()) {
                 Ok(started) => app = Some(started),
                 Err(error) => {
-                    eprintln!("Kalandra cannot start: {error}");
+                    eprintln!("Vaalcore cannot start: {error}");
                     *flow = ControlFlow::ExitWithCode(1);
                     return;
                 }

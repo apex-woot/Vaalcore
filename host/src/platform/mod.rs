@@ -19,7 +19,7 @@ pub use windows::*;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Front {
     Game(Game),
-    /// Kalandra itself, such as its open overlay on Windows and Linux, or a dialog on a Mac.
+    /// Vaalcore itself, such as its open overlay on Windows and Linux, or a dialog on a Mac.
     Own,
     Other,
 }

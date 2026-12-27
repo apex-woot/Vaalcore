@@ -1,4 +1,4 @@
-// Runs in the built-in trade browser, whose pages are not Kalandra's. It only sends the keys that close the overlay.
+// Runs in the built-in trade browser, whose pages are not Vaalcore's. It only sends the keys that close the overlay.
 window.addEventListener(
   "keydown",
   (event) => {

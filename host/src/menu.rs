@@ -42,10 +42,10 @@ impl TrayMenu {
             &item(COPY_LOG, "Copy Log"),
             &item(FOLDER, "Open Config Folder"),
             &PredefinedMenuItem::separator(),
-            &item(QUIT, concat!("Quit Kalandra ", env!("CARGO_PKG_VERSION"))),
+            &item(QUIT, concat!("Quit Vaalcore ", env!("CARGO_PKG_VERSION"))),
         ])?;
         let mut builder =
-            TrayIconBuilder::new().with_menu(Box::new(menu.clone())).with_tooltip("Kalandra");
+            TrayIconBuilder::new().with_menu(Box::new(menu.clone())).with_tooltip("Vaalcore");
         if let Some(icon) = icon() {
             builder = builder.with_icon(icon);
         }

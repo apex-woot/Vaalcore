@@ -169,6 +169,11 @@ export interface Config {
   ritualPrices: boolean;
   /** Whether the overlay shows prices over the game: the stash, Expedition and Ritual prices whose own switch is on. */
   priceOverlay: boolean;
+  /**
+   * Whether the Rust host starts with the game. It has no upgrade step, since Kalandra shares this file and counts its
+   * versions by itself.
+   */
+  startWithGame?: boolean;
 }
 
 export const defaultConfig = (): Config => ({
@@ -889,5 +894,6 @@ function getConfigForHost(): HostConfig {
     stashCapture: (prices.stash && stashPrices.captureEnabled) || prices.ritual,
     expeditionPrices: prices.expedition,
     language: config.language,
+    startWithGame: config.startWithGame ?? false,
   };
 }

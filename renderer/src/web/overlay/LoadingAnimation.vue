@@ -6,7 +6,7 @@
     <div :class="$style.widget" v-if="show">
       <div :class="$style.box">
         <div class="py-2 px-4">
-          <div class="text-base">Kalandra</div>
+          <div class="text-base">Vaalcore</div>
           <p>{{ t("app_is_ready") }}</p>
           <p v-if="notice" class="max-w-xl text-yellow-400">{{ notice }}</p>
         </div>

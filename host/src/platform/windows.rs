@@ -1,4 +1,5 @@
 mod input;
+mod login;
 
 use std::os::windows::ffi::OsStrExt;
 use std::ptr::{null, null_mut};
@@ -23,12 +24,13 @@ use crate::keys::Key;
 use crate::messages::Rect;
 
 pub use input::*;
+pub use login::*;
 
 pub const PERMISSION_PAGE: &str = "";
 
 pub fn prepare() {}
 
-/// Windows needs no permission to press keys, unless the game runs as administrator and Kalandra does not.
+/// Windows needs no permission to press keys, unless the game runs as administrator and Vaalcore does not.
 pub fn can_press_keys(_asks: bool) -> bool {
     true
 }
@@ -64,7 +66,7 @@ pub struct Panel(Window);
 impl Panel {
     pub fn new<T>(target: &EventLoopWindowTarget<T>) -> Self {
         let window = WindowBuilder::new()
-            .with_title("Kalandra")
+            .with_title("Vaalcore")
             .with_transparent(true)
             .with_decorations(false)
             .with_undecorated_shadow(false)

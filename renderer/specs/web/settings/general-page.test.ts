@@ -22,18 +22,19 @@ afterAll(() => {
   vi.unstubAllGlobals();
 });
 
+const menu = (): WidgetMenu => ({
+  wmId: 1,
+  wmType: "menu",
+  wmTitle: "",
+  wmWants: "show",
+  wmZorder: 1,
+  wmFlags: [],
+  anchor: { pos: "tl", x: 5, y: 5 },
+  alwaysShow: false,
+});
+
 it("changes whether the main button bar has buttons for open widgets", async () => {
-  const menu: WidgetMenu = {
-    wmId: 1,
-    wmType: "menu",
-    wmTitle: "",
-    wmWants: "show",
-    wmZorder: 1,
-    wmFlags: [],
-    anchor: { pos: "tl", x: 5, y: 5 },
-    alwaysShow: false,
-  };
-  setupTests({ widgets: [menu] });
+  setupTests({ widgets: [menu()] });
   let page: Page | undefined;
   const app = createSSRApp(General, { config: AppConfig() }).use(plugin);
   app.mixin({
@@ -47,4 +48,15 @@ it("changes whether the main button bar has buttons for open widgets", async () 
   expect(present(page).showOpenWidgets).toBe(false);
   present(page).showOpenWidgets = true;
   expect(AppConfig().widgets).toMatchObject([{ alwaysShow: true }]);
+});
+
+it("offers the start with the game only in the Rust host", async () => {
+  setupTests({ widgets: [menu()] });
+  const render = () =>
+    renderToString(createSSRApp(General, { config: AppConfig() }).use(plugin));
+  const text = "Start Vaalcore when Path of Exile 2 starts";
+
+  expect(await render()).not.toContain(text);
+  vi.stubGlobal("vaalcoreHost", {});
+  expect(await render()).toContain(text);
 });

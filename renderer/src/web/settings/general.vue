@@ -46,6 +46,9 @@
         <span>px</span>
       </div>
     </div>
+    <ui-checkbox v-if="canStartWithGame" class="mb-4" v-model="startWithGame">{{
+      t(":start_with_game")
+    }}</ui-checkbox>
     <ui-checkbox class="mb-4" v-model="restoreClipboard">{{
       t(":restore_clipboard")
     }}</ui-checkbox>
@@ -207,6 +210,9 @@ export default defineComponent({
       }),
 
       realm: configModelValue(() => props.config, "realm"),
+      // Only the Rust host can do it
+      canStartWithGame: "vaalcoreHost" in globalThis,
+      startWithGame: configModelValue(() => props.config, "startWithGame"),
       restoreClipboard: configModelValue(
         () => props.config,
         "restoreClipboard",
