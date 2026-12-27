@@ -24,6 +24,18 @@ that set its price, so the search finds items that sell for the same reasons as 
 
 ![A price check of a rare item, with the estimated value line above the listings](./docs/reference-images/SuggestedPrice.png)
 
+### Build guide
+
+Vaalcore shows the gear, gems and passive tree of a guide over the game. Download the guide's build file, which is the
+`Download Build File` button on Mobalytics, then click the scroll in the overlay's button bar and open the file. Set
+your level to see only what the guide has for it. Click a unique to check its price.
+[More about it](./docs/widgets.md#build-guide).
+
+### Craft help
+
+Beside the price check of an item that you can craft on, `Craft help` lists the orbs that you can use next with their
+prices, and the modifiers that the item can still get at its item level. [More about it](./docs/price-check.md#craft-help).
+
 ## Moving from Kalandra
 
 Vaalcore uses the settings folder of Kalandra, so your settings are there at the first start. Do not run both at once.
@@ -46,6 +58,8 @@ architecture, the decisions and the module docs. The rules every change follows 
 - [awakened-poe-trade](https://github.com/SnosMe/awakened-poe-trade)
 - [libuiohook](https://github.com/kwhat/libuiohook)
 - [poe.ninja](https://poe.ninja/)
+- [RePoE for Path of Exile 2](https://github.com/repoe-fork/poe2), whose export of the game data the build guide and
+  craft help use
 
 ![graph](https://i.imgur.com/MATqhv7.png)
 

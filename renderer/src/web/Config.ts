@@ -18,6 +18,7 @@ import { registry as widgetRegistry } from "./overlay/widget-registry.js";
 import { LibraryWidget } from "./library/widget";
 import * as savedLibrary from "./library/saved-mod-options";
 import { addKeysWithoutStep, repairSavedConfig } from "./config-repair";
+import { buildGuideDefault } from "./build-guide/widget";
 import { addMissingWidgets, addNewWidget } from "./missing-widgets";
 import { warnIfNewerConfig } from "./newer-config";
 import * as removed from "./removed-widgets";
@@ -863,6 +864,9 @@ export function upgradeConfig(_config: Config): Config {
     addTabPlace(config.widgets);
     config.configVersion = 64;
   }
+
+  // Kalandra reads this file too and counts its versions, so Vaalcore's own widget has no version step
+  addNewWidget(config, buildGuideDefault());
 
   return config as Config;
 }

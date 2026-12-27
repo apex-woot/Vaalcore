@@ -124,6 +124,14 @@
           :item="item.value"
           :click-position="clickPosition"
         />
+        <craft-help
+          v-if="item?.isOk()"
+          class="pointer-events-auto"
+          :style="{ translate }"
+          :item="item.value"
+          :config="config"
+          :click-position="clickPosition"
+        />
         <rate-limiter-state class="pointer-events-auto" />
       </div>
     </div>
@@ -154,6 +162,7 @@ import { usePoeninja } from "../background/Prices";
 import { useLeagues } from "@/web/background/Leagues";
 import { AppConfig } from "@/web/Config";
 import { parseClipboard, ParsedItem } from "@/parser";
+import CraftHelp from "@/web/craft-help/CraftHelp.vue";
 import RelatedItems from "./related-items/RelatedItems.vue";
 import RateLimiterState from "./trade/RateLimiterState.vue";
 import UnidentifiedResolver from "./unidentified-resolver/UnidentifiedResolver.vue";
@@ -223,6 +232,7 @@ export default defineComponent({
     UnidentifiedResolver,
     BackgroundInfo,
     BuiltInBrowser,
+    CraftHelp,
     RelatedItems,
     RateLimiterState,
     CheckPositionCircle,

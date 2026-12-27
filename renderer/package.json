@@ -11,6 +11,7 @@
     "format": "prettier . --write ",
     "build": "vue-tsc --noEmit && vite build",
     "make-index-files": "node src/assets/make-index-files.mjs",
+    "make-guide-data": "node src/assets/make-guide-data.mjs",
     "test": "vitest"
   },
   "dependencies": {

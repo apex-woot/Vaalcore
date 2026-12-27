@@ -826,9 +826,10 @@ function itemBaseMaxModifiersOfType(
   }
   return base;
 }
-function itemMaxModifiersBySlot(
+/** Returns how many modifiers the item can have, by `ItemHasEmptyModifier`. */
+export function itemMaxModifiersBySlot(
   item: ParsedItem,
-  statsAndRolls: Array<{ statRef: string; roll?: StatFilterRoll }>,
+  statsAndRolls: Array<{ statRef: string; roll?: { value: number } }>,
 ) {
   const base = itemBaseMaxModifiersOfType(item.category, item.rarity);
 
@@ -854,8 +855,3 @@ function itemMaxModifiersBySlot(
 
   return maxAmount;
 }
-
-// eslint-disable-next-line @typescript-eslint/naming-convention -- the name marks an object exported only for tests
-export const __testExports = {
-  itemMaxModifiersBySlot,
-};

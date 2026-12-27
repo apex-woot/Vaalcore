@@ -133,10 +133,14 @@ On 23 Dec 2026 the last two print 975 and 16.
    `renderer/specs/Parser/` (`items.ts` holds the copied items). Copying needs the game, so the maintainer collects
    the text ([in-game-check.md](in-game-check.md)).
 
-9. **Commit** the data update as its own commit with the `data` scope, apart from any code change
-   ([AGENTS.md](../../../AGENTS.md), Commits). It contains the changed files under `renderer/public/data/` and under
-   `dataParser/output/`, which `--push` made identical. `dataParser/.gitignore` ignores the inputs in
-   `dataParser/data/` and the image cache, so they are not committed.
+9. **Update the build guide and craft help**: from `renderer/`, run `npm run make-guide-data`. It downloads the RePoE
+   export (<https://github.com/repoe-fork/poe2>) and writes `build-guide.json` and `craft.json` in `public/data/`. Check
+   first that the export is of the new game version, which its page <https://repoe-fork.github.io/poe2/> names.
+
+10. **Commit** the data update as its own commit with the `data` scope, apart from any code change
+    ([AGENTS.md](../../../AGENTS.md), Commits). It contains the changed files under `renderer/public/data/` and under
+    `dataParser/output/`, which `--push` made identical. `dataParser/.gitignore` ignores the inputs in
+    `dataParser/data/` and the image cache, so they are not committed.
 
 ## When it fails
 

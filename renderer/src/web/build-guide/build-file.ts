@@ -1,0 +1,122 @@
+/**
+ * The `.build` file of the game's Build Planner, which guide sites offer as a download:
+ * https://www.pathofexile.com/developer/docs/game. Only the fields that the widget shows are here.
+ */
+export interface Build {
+  name: string;
+  author: string;
+  link: string | null;
+  description: string;
+  ascendancy: string;
+  passives: BuildEntry[];
+  skills: BuildSkill[];
+  slots: BuildSlot[];
+}
+
+/** The first and last character level that an entry is for. */
+export type LevelRange = [from: number, to: number];
+
+export interface BuildEntry {
+  id: string;
+  levels: LevelRange;
+  note: string;
+}
+
+export interface BuildSkill extends BuildEntry {
+  supports: BuildEntry[];
+}
+
+export interface BuildSlot extends BuildEntry {
+  unique: string | null;
+}
+
+export const MAX_LEVEL = 100;
+/** The builds of the guide sites have up to 50 kB. */
+export const MAX_BUILD_BYTES = 1_000_000;
+
+type Fields = Record<string, unknown>;
+
+const isFields = (value: unknown): value is Fields =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+const textOf = (value: unknown) => (typeof value === "string" ? value : "");
+
+/** Removes the game's markup, such as `<red>{text}`, and keeps the text in it. */
+function plainText(value: unknown): string {
+  let text = textOf(value).replace(/\r\n/g, "\n");
+  let before;
+  do {
+    before = text;
+    text = text.replace(/<[^<>{}]*>\{([^{}]*)\}/g, "$1");
+  } while (text !== before);
+  return text.trim();
+}
+
+/** Reads `[from, to]`, or the first level alone. */
+function levelsOf(value: unknown): LevelRange {
+  const [from, to] = Array.isArray(value) ? (value as unknown[]) : [value];
+  return [
+    typeof from === "number" ? from : 0,
+    typeof to === "number" ? to : MAX_LEVEL,
+  ];
+}
+
+/** Reads a list whose entries are an id or an object with one, and skips anything else. */
+function entriesOf<T extends BuildEntry>(
+  list: unknown,
+  idField: string,
+  read: (entry: BuildEntry, fields: Fields) => T,
+): T[] {
+  if (!Array.isArray(list)) return [];
+  return list.flatMap((value: unknown) => {
+    const fields = isFields(value) ? value : { [idField]: value };
+    const id = textOf(fields[idField]);
+    if (!id) return [];
+    const levels = levelsOf(fields.level_interval);
+    return read(
+      { id, levels, note: plainText(fields.additional_text) },
+      fields,
+    );
+  });
+}
+
+function webLink(value: unknown): string | null {
+  const link = textOf(value);
+  return URL.canParse(link) && new URL(link).protocol === "https:"
+    ? link
+    : null;
+}
+
+/** Reads the text of a `.build` file, or returns null when it is not one. */
+export function parseBuild(text: string): Build | null {
+  let file: unknown;
+  try {
+    file = JSON.parse(text.replace(/^\uFEFF/, ""));
+  } catch {
+    return null;
+  }
+  if (!isFields(file)) return null;
+
+  const build = {
+    name: plainText(file.name),
+    author: textOf(file.author),
+    link: webLink(file.link),
+    description: plainText(file.description),
+    ascendancy: textOf(file.ascendancy),
+    passives: entriesOf(file.passives, "id", (entry) => entry),
+    skills: entriesOf(file.skills, "id", (entry, fields) => ({
+      ...entry,
+      supports: entriesOf(fields.support_skills, "id", (support) => support),
+    })),
+    slots: entriesOf(file.inventory_slots, "inventory_id", (entry, fields) => ({
+      ...entry,
+      unique: textOf(fields.unique_name) || null,
+    })),
+  };
+  const isEmpty =
+    !build.passives.length && !build.skills.length && !build.slots.length;
+  return build.name && !isEmpty ? build : null;
+}
+
+export function isForLevel({ levels }: BuildEntry, level: number): boolean {
+  return level >= levels[0] && level <= levels[1];
+}

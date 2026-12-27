@@ -362,9 +362,13 @@ describe("upgradeConfig", () => {
       for (let release = version + 1; release <= CURRENT; release++) {
         runSteps(saved, release);
         saved = asSaved(saved);
+        // The releases of Kalandra, which these are, did not add Vaalcore's widget
+        saved.widgets = saved.widgets.filter(
+          ({ wmType }) => wmType !== "build-guide",
+        );
       }
 
-      expect(saved).toEqual(upgrade(readSaved(version)));
+      expect(upgrade(saved)).toEqual(upgrade(readSaved(version)));
     },
   );
 

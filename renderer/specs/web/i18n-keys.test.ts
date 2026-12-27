@@ -22,6 +22,7 @@ const EXPRESSION_KEYS = [
 // Key prefixes that src/ completes at run time, as in t(`tips.tip_${n}`)
 const COMPUTED_PREFIXES = [
   "controller.button_",
+  "craft_help.step_",
   "filters.tag_",
   "item.mod_",
   "browser.reason_",

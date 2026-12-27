@@ -29,7 +29,8 @@ The main button bar is the widget in the top left corner of the overlay.
 
 - **A button for each hidden widget.** Click it to show that widget. The button shows the widget title or an icon:
   the cog opens the [Settings window](/settings), the magnifier shows Item search, `XP` shows the
-  [XP tracker](/xp-tracker) while `Allow reading of Client.txt file` is checked in Settings, the book shows the
+  [XP tracker](/xp-tracker) while `Allow reading of Client.txt file` is checked in Settings, the scroll shows the
+  [Build guide](#build-guide), the book shows the
   Library widget while the experimental Item Data Collection feature is on, and the tags icon shows
   [Stash prices](/stash-prices) while it and `Enable price overlay` are checked. A widget with no title
   shows `#` and a number.
@@ -52,7 +53,7 @@ Hover over a widget to show its buttons. Not every widget has all three:
 | Stash search, Image strip, Notepad | `hide`, `edit`, `delete` |
 | Stopwatch | `edit`, `delete` |
 | XP tracker, Library, Stash prices, Item info, Map check | `hide`, `edit` |
-| Item search | `hide` |
+| Item search, Build guide | `hide` |
 | Main button bar, Price check, Settings window | none |
 
 ### Move
@@ -105,6 +106,21 @@ Price check, Item info and Map check open and close with their own hotkeys, whic
 Stash searches, stopwatches and [Chat commands](/chat-commands) have hotkeys.
 [Settings](/settings#hotkeys) lists the rules that every hotkey follows, such as the keys that Kalandra does not
 register because it presses them itself to copy items and to type into the game.
+
+## Build guide
+
+The Build guide shows a build from a guide site over the game: its gear, its gems and its passive tree. It reads the
+`.build` file of the game's own Build Planner.
+
+1. Download the build file of the guide. On Mobalytics, it is the `Download Build File` button in
+   `Build Planner Export`. Maxroll and poe.ninja have these files too.
+2. Open the overlay and click the scroll in the main button bar.
+3. Click `Open build file` and choose the file.
+
+`Level` hides everything that the guide has for another level. It follows your level ups while
+`Allow reading of Client.txt file` is checked in Settings. A unique is orange, and a click on it checks its price.
+Point at a passive on the tree to read what it does. A guide for an older version of the game can have passives that no
+longer exist, and the widget then says how many it left out.
 
 ## Widget pages
 

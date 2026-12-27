@@ -68,6 +68,7 @@ describe("the main button bar", () => {
       "fa-search",
       "Map rolling",
       "Dump sorting",
+      "fa-scroll",
     ]);
   });
 
@@ -82,6 +83,7 @@ describe("the main button bar", () => {
       "XP",
       "Map rolling",
       "Dump sorting",
+      "fa-scroll",
     ]);
   });
 

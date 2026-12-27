@@ -183,6 +183,19 @@ modify it or it has sockets, and for a ring, amulet or jewel that is not unique 
   catalyst price times the amount. When the item already has catalyst quality, the square shows that catalyst, and
   the catalyst you pick replaces that quality instead of adding to it.
 
+## Craft help
+
+`Craft help` is beside the price check window for a normal, magic or rare item that you can craft on: equipment, a
+jewel, a flask or a charm. Click it to open it. It stays open for the next items until you click it again.
+
+- **What to use next** lists the currency that works on the item now, the usual choice first, with its price. A Greater
+  or Perfect orb is there only when the item level is high enough for its modifiers.
+- **Prefixes and suffixes it can get** lists the modifiers that the item has room for, each at the best tier that its
+  item level allows. It leaves out a modifier that cannot be on the item together with one that it has.
+
+The list has no odds, because the game's data does not include them. It does not have the modifiers that only an
+Essence or a desecration adds.
+
 ## Built-in browser
 
 With **Enable builtin browser** on, **Trade** opens the search in the [built-in browser](/quick-start#terms), and the
