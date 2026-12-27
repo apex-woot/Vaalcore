@@ -4,7 +4,10 @@ on:
   workflow_dispatch:
   push:
     paths:
+    # The package holds the page, which is built from renderer/ and ipc/
     - 'host/**'
+    - 'renderer/**'
+    - 'ipc/**'
     - '.github/workflows/host.yml'
 
 permissions:
