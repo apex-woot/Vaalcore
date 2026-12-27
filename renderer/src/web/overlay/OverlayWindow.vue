@@ -149,6 +149,11 @@ export default defineComponent({
       hideUI.value = !e.isVisible;
     });
 
+    Host.onEvent("MAIN->OVERLAY::open-settings", () => {
+      const settings = widgets.value.find((w) => w.wmType === "settings");
+      if (settings) show(settings.wmId);
+    });
+
     startControllerActions();
 
     Host.onEvent("MAIN->CLIENT::game-log", (e) => {

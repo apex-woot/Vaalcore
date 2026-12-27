@@ -7,6 +7,7 @@ use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
 
 pub const PERMISSION: &str = "permission";
 pub const OPEN: &str = "open";
+pub const SETTINGS: &str = "settings";
 pub const COPY_LOG: &str = "copy-log";
 pub const FOLDER: &str = "folder";
 pub const QUIT: &str = "quit";
@@ -39,6 +40,8 @@ impl TrayMenu {
         let open = item(OPEN, "Open Overlay");
         let menu = Menu::with_items(&[
             &open,
+            &item(SETTINGS, "Settings..."),
+            &PredefinedMenuItem::separator(),
             &item(COPY_LOG, "Copy Log"),
             &item(FOLDER, "Open Config Folder"),
             &PredefinedMenuItem::separator(),

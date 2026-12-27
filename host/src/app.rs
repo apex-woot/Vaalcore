@@ -208,6 +208,10 @@ impl App {
     fn choose(&mut self, id: &str) {
         match id {
             menu::OPEN => self.overlay.open(),
+            menu::SETTINGS => {
+                self.overlay.open();
+                self.send("MAIN->OVERLAY::open-settings", Value::Null);
+            }
             menu::COPY_LOG => {
                 game_input::write_clipboard(&self.log_text()).unwrap_or_else(self.log_failure());
             }

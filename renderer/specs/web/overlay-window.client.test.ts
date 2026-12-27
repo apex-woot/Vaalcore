@@ -428,4 +428,25 @@ describe("OverlayWindow.vue", { timeout: 30_000 }, () => {
     expect(saved.map((config) => config.overlayKey)).toEqual(["Alt + Space"]);
     expect(widgetOf(saved[0], PRICE_CHECK).wmWants).toBe("hide");
   });
+
+  it("opens the Settings window for the menu of the host", async () => {
+    const settings: Widget = {
+      wmId: 7,
+      wmType: "settings",
+      wmTitle: "",
+      wmWants: "hide",
+      wmZorder: "exclusive",
+      wmFlags: ["invisible-on-blur", "ignore-ui-visibility"],
+    };
+    const body = await mountOverlay([...testWidgets([MENU]), settings]);
+    await receive("MAIN->OVERLAY::focus-change", {
+      game: false,
+      overlay: true,
+    });
+    expect(isDrawn(body, 7)).toBe(false);
+
+    await receive("MAIN->OVERLAY::open-settings", undefined);
+
+    expect(isDrawn(body, 7)).toBe(true);
+  });
 });

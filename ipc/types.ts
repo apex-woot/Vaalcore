@@ -80,6 +80,7 @@ export type IpcEvent =
   | IpcVisibility
   | IpcFocusGame
   | IpcOverlayRenderState
+  | IpcOpenSettings
   | IpcHideExclusiveWidget
   | IpcTrackArea
   // events used by any type of Client:
@@ -133,6 +134,9 @@ type IpcOverlayRenderState = Event<
 >;
 
 type IpcHideExclusiveWidget = Event<"MAIN->OVERLAY::hide-exclusive-widget">;
+
+/** The menu of `host/` opens the Settings window. */
+type IpcOpenSettings = Event<"MAIN->OVERLAY::open-settings">;
 
 type IpcTrackArea = Event<
   "OVERLAY->MAIN::track-area",

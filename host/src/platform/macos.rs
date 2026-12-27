@@ -9,9 +9,9 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObjectProtocol};
 use objc2::{ClassType, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{
-    NSApplication, NSApplicationActivationOptions, NSBackingStoreType, NSColor, NSOpenPanel,
-    NSPanel, NSRunningApplication, NSScreen, NSWindowAnimationBehavior, NSWindowCollectionBehavior,
-    NSWindowStyleMask, NSWorkspace,
+    NSApplication, NSApplicationActivationOptions, NSBackingStoreType, NSColor, NSEvent,
+    NSEventModifierFlags, NSEventType, NSOpenPanel, NSPanel, NSRunningApplication, NSScreen,
+    NSWindowAnimationBehavior, NSWindowCollectionBehavior, NSWindowStyleMask, NSWorkspace,
 };
 use objc2_core_foundation::CFRetained;
 use objc2_core_graphics::{CGShieldingWindowLevel, CGWindowListCopyWindowInfo, CGWindowListOption};
@@ -75,8 +75,39 @@ define_class!(
         fn constrain(&self, frame: NSRect, _screen: Option<&NSScreen>) -> NSRect {
             frame
         }
+
+        #[unsafe(method(sendEvent:))]
+        fn send_event(&self, event: &NSEvent) {
+            let plain = without_ctrl(event);
+            // SAFETY: NSWindow has this method with these types
+            let _: () = unsafe { msg_send![super(self), sendEvent: plain.as_deref().unwrap_or(event)] };
+        }
     }
 );
+
+/// Returns a click with Ctrl as a plain click. A Mac takes it for a right click, and Ctrl is the key that the user holds
+/// to keep the prices open.
+fn without_ctrl(event: &NSEvent) -> Option<Retained<NSEvent>> {
+    let (kind, flags) = (event.r#type(), event.modifierFlags());
+    let is_left = matches!(
+        kind,
+        NSEventType::LeftMouseDown | NSEventType::LeftMouseUp | NSEventType::LeftMouseDragged
+    );
+    if !is_left || !flags.contains(NSEventModifierFlags::Control) {
+        return None;
+    }
+    NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(
+        kind,
+        event.locationInWindow(),
+        flags.difference(NSEventModifierFlags::Control),
+        event.timestamp(),
+        event.windowNumber(),
+        None,
+        event.eventNumber(),
+        event.clickCount(),
+        event.pressure(),
+    )
+}
 
 /// Above a game that captures the display.
 fn top_level() -> isize {

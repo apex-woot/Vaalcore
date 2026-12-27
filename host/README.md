@@ -24,6 +24,10 @@ Electron app is also installed, quit it first, since only one program can hold a
 
 The app finds the log and the config of the Mac game by itself.
 
+## Settings
+
+"Settings..." in the menu of the icon opens all settings, also without the game.
+
 ## Start with the game
 
 Turn on "Start Vaalcore when Path of Exile 2 starts" in Settings, General. At each login the system then starts the
