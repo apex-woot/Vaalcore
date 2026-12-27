@@ -1,4 +1,4 @@
-# ![Mirror of Kalandra](./renderer/public/icon.png) Vaalcore
+# ![Vaal Orb](./renderer/public/icon.png) Vaalcore
 
 [![license: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-3b82f6)](LICENSE)
 

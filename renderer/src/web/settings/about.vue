@@ -1,7 +1,7 @@
 <template>
   <div class="p-2 flex flex-col h-full items-center">
     <div class="flex flex-col items-center p-2 mb-4">
-      <img class="w-12 h-12" src="/images/kalandra.png" />
+      <img class="w-12 h-12" src="/images/vaalcore.png" />
       <p class="text-base">Vaalcore</p>
       <p class="">{{ t("app.version", [version]) }}</p>
       <div class="flex gap-2">

@@ -97,7 +97,12 @@
           <div
             class="border-t bg-gray-900 border-gray-600 p-2 flex justify-end gap-x-2"
           >
-            <button @click="save" class="px-3 bg-gray-800 rounded">
+            <button
+              @click="save"
+              :disabled="problem !== null"
+              :class="{ 'opacity-50': problem !== null }"
+              class="px-3 bg-gray-800 rounded"
+            >
               {{ t("Save") }}
             </button>
             <button @click="cancel" class="px-3">{{ t("Cancel") }}</button>
@@ -135,6 +140,7 @@ import SettingsPricecheck from "../price-check/settings-price-check.vue";
 import SettingsItemcheck from "../item-check/settings-item-check.vue";
 import SettingsHelp from "./help.vue";
 import SettingsDebug from "./debug.vue";
+import SettingsConfigFile from "./config-file.vue";
 import SettingsMaps from "../map-check/settings-maps.vue";
 import SettingsStashSearch from "../stash-search/stash-search-editor.vue";
 import SettingsStopwatch from "../stopwatch/settings-stopwatch.vue";
@@ -161,6 +167,7 @@ const PAGES: Record<SettingsPage, Component> = {
   "leveling": SettingsLeveling,
   "help": SettingsHelp,
   "debug": SettingsDebug,
+  "config-file": SettingsConfigFile,
   "about": SettingsAbout,
   "stash-search": SettingsStashSearch,
   "stopwatch": SettingsStopwatch,
@@ -362,6 +369,7 @@ export default defineComponent({
       menuItems,
       selectedComponent,
       configClone,
+      problem: settingsDraft.problem,
       configWidget,
       patrons,
       patronsString: computed(() => {

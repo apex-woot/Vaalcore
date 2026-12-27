@@ -10,7 +10,7 @@ describe("the pages the Settings window menu lists", () => {
       ["price-overlay", "stash-prices", "expedition-prices", "ritual-prices"],
       ["maps", "item-check"],
       ["leveling"],
-      ["help", "debug", "about"],
+      ["help", "config-file", "debug", "about"],
     ]);
   });
 

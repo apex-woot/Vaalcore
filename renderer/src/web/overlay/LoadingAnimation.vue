@@ -73,7 +73,7 @@ Host.onEvent("MAIN->OVERLAY::overlay-attached", () => {
 .box::before {
   position: absolute;
   content: "";
-  background: url("/images/kalandra.png") no-repeat top right/contain;
+  background: url("/images/vaalcore.png") no-repeat top right/contain;
   right: 100%;
   width: 100%;
   height: 100%;

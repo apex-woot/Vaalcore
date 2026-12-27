@@ -27,6 +27,7 @@ The app finds the log and the config of the Mac game by itself.
 ## Settings
 
 "Settings..." in the menu of the icon opens all settings, also without the game.
+The page "Config file" there edits `config.json` as text, for values without a control.
 
 ## Start with the game
 

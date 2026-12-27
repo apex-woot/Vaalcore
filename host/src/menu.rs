@@ -20,7 +20,7 @@ pub struct TrayMenu {
 }
 
 fn icon() -> Option<Icon> {
-    let bytes: &[u8] = include_bytes!("../../main/build/icons/32x32.png");
+    let bytes: &[u8] = include_bytes!("../icons/tray.png");
     let mut decoder = png::Decoder::new(std::io::Cursor::new(bytes));
     decoder.set_transformations(
         png::Transformations::normalize_to_color8() | png::Transformations::ALPHA,

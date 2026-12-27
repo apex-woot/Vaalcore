@@ -10,6 +10,7 @@ export type SettingsPage =
   | "leveling"
   | "help"
   | "debug"
+  | "config-file"
   | "about"
   | "stash-search"
   | "stopwatch"
@@ -61,7 +62,7 @@ export function menuPages(type?: string): SettingsPage[][] {
         PRICE_OVERLAY,
         ["maps", "item-check"],
         ["leveling"],
-        ["help", "debug", "about"],
+        ["help", "config-file", "debug", "about"],
       ];
   }
 }

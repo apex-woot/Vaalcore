@@ -28,7 +28,7 @@ app=dist/Vaalcore.app
 version=$(awk -F '"' '/^version/ { print $2; exit }' Cargo.toml)
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp target/release/vaalcore "$app/Contents/MacOS/Vaalcore"
-cp -r ../main/build/icons/icon.icns ../LICENSE* "$app/Contents/Resources/"
+cp -r icons/icon.icns ../LICENSE* "$app/Contents/Resources/"
 rsync -a --exclude '*.map' ../renderer/dist/ "$app/Contents/Resources/page/"
 sed "s/VERSION/$version/" Info.plist > "$app/Contents/Info.plist"
 

@@ -11,6 +11,8 @@ export function createSettingsDraft() {
 
   return {
     copy,
+    /** What is wrong with the text on the Config file page, which Save would lose. */
+    problem: shallowRef<string | null>(null),
     open(config: Config) {
       const draft: Config = JSON.parse(JSON.stringify(config));
       live = config;
