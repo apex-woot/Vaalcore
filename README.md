@@ -13,6 +13,9 @@ Kalandra continues [Exiled Exchange 2](https://github.com/Kvan7/Exiled-Exchange-
 The only official download sites are <https://davidcristian.github.io/Kalandra/download> and
 <https://github.com/davidcristian/Kalandra/releases>. Any other location is not official and may be malicious.
 
+This fork also has a version without Electron, written in Rust, made for the native Mac game:
+[host/README.md](host/README.md).
+
 ## Highlights
 
 ### Estimated value

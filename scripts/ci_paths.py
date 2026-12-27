@@ -32,6 +32,8 @@ RULES = (
     Rule("renderer/src/web/trade-host.ts", frozenset({"renderer", "dataparser"})),
     Rule("renderer/", frozenset({"renderer"})),
     Rule("main/", frozenset({"main"})),
+    # host.yml builds and tests it.
+    Rule("host/", NONE),
     # test_backlogcheck.py reads the task template in the backlog index.
     Rule("docs/dev/refinements/index.md", frozenset({"scripts"})),
     Rule("docs/dev/", NONE),

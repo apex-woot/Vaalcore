@@ -51,7 +51,7 @@
       </div>
       <div class="px-1 pb-1">
         <textarea
-          class="px-2 py-1.5 bg-gray-700 rounded resize-none block"
+          class="px-2 py-1.5 bg-gray-700 rounded resize-none block w-full"
           rows="1"
           spellcheck="false"
           :placeholder="t(':price_check')"

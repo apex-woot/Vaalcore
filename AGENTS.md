@@ -17,6 +17,8 @@ app in three parts, plus a data tool and a docs site:
 
 - `main/`: the Electron main process (TypeScript, bundled by esbuild): hotkeys, key presses, the overlay window, the
   clipboard, the game's config and client log, the HTTP proxy to the trade sites, auto update and the tray.
+- `host/`: a Rust program that does the work of `main/` without Electron, for macOS, Windows and Linux
+  ([host/README.md](host/README.md)). A change to a message or a route of `main/` changes it too.
 - `renderer/`: the Vue 3, Vite and Tailwind UI in the overlay. `src/parser/` turns copied item text into a
   `ParsedItem`, `src/web/` holds the widgets and the trade queries, and `src/assets/data/` loads the game data.
 - `ipc/`: types shared by both processes: `HostConfig`, `ShortcutAction` and the `IpcEvent` union.

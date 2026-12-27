@@ -1,0 +1,49 @@
+# Tests the Rust host and packages it on each system.
+name: Host
+on:
+  workflow_dispatch:
+  push:
+    paths:
+    - 'host/**'
+    - '.github/workflows/host.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+    - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      with:
+        persist-credentials: false
+    - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+      with:
+        node-version: 24
+    - name: Install the libraries of the web view
+      if: runner.os == 'Linux'
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev libxdo-dev
+    - name: Test
+      working-directory: host
+      run: |
+        cargo fmt --check
+        cargo clippy --all-targets -- -D warnings
+        cargo test
+    - name: Package
+      run: host/package.sh
+    # A Mac app is a folder with links and permissions, which the upload does not keep
+    - name: Archive
+      run: tar -czf "Kalandra-$RUNNER_OS.tar.gz" -C host/dist .
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: Kalandra-${{ runner.os }}
+        path: Kalandra-${{ runner.os }}.tar.gz
