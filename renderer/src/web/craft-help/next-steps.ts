@@ -1,6 +1,6 @@
 import { type ParsedItem, ItemCategory, ItemRarity } from "@/parser";
 import { ACCESSORY, ARMOUR, WEAPON } from "@/parser/meta";
-import { ModifierType } from "@/parser/modifiers";
+import { EXPLICIT_MOD_TYPES, ModifierType } from "@/parser/modifiers";
 import { explicitModifierCount } from "@/web/price-check/filters/common";
 import { itemMaxModifiersBySlot } from "@/web/price-check/filters/create-stat-filters";
 import { ItemHasEmptyModifier } from "@/web/price-check/filters/interfaces";
@@ -62,6 +62,24 @@ export function offersCraftHelp(item: ParsedItem): boolean {
   );
 }
 
+/**
+ * Returns whether the modifiers of the item are all known. The parser skips the modifiers of text from Ctrl + C, which
+ * does not say which are prefixes, so a magic or rare item without any counts as unknown.
+ */
+export function knowsSlots(item: ParsedItem): boolean {
+  return (
+    item.rarity === ItemRarity.Normal ||
+    (explicitModifierCount(item).total > 0 &&
+      !item.unknownModifiers.some(({ type }) => EXPLICIT_MOD_TYPES.has(type)))
+  );
+}
+
+/** Returns the width of the panel in rem, which the price check adds to the area where the mouse keeps the overlay open. */
+export function craftHelpWidth(item: ParsedItem, isOpen?: boolean): number {
+  if (!offersCraftHelp(item)) return 0;
+  return isOpen ? 26 : 10;
+}
+
 export function openSlots(item: ParsedItem): OpenSlots {
   const { prefixes, suffixes } = explicitModifierCount(item);
   const max = itemMaxModifiersBySlot(
@@ -101,20 +119,24 @@ export function nextSteps(item: ParsedItem): CraftStep[] {
     add("exalt_suffix", only("Omen of Dextral Exaltation"), hasChoice);
     add("annul", only("Orb of Annulment"), total > 0);
   } else {
-    const isFractured = item.newMods.some(
-      ({ info }) => info.type === ModifierType.Fractured,
-    );
+    const countOf = (modType: ModifierType) =>
+      item.newMods.filter(({ info }) => info.type === modType).length;
+    const canFracture =
+      !countOf(ModifierType.Fractured) &&
+      total - countOf(ModifierType.Desecrated) >= 4;
     add("chaos", CHAOS);
     add("whittling", only("Omen of Whittling"));
     add("annul", only("Orb of Annulment"));
-    add("fracture", only("Fracturing Orb"), !isFractured && total >= 4);
+    add("fracture", only("Fracturing Orb"), canFracture);
     add("divine", only("Divine Orb"));
     add("vaal", only("Vaal Orb"));
   }
 
-  const itemLevel = item.itemLevel ?? 100;
+  // Every modifier of a jewel has level 1, so a better orb adds nothing better
+  const maxModLevel =
+    item.category === ItemCategory.Jewel ? 1 : (item.itemLevel ?? 100);
   return steps.map(({ id, orbs }) => ({
     id,
-    orbs: orbs.filter(({ minModLevel }) => minModLevel <= itemLevel),
+    orbs: orbs.filter(({ minModLevel }) => minModLevel <= maxModLevel),
   }));
 }

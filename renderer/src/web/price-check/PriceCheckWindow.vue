@@ -117,19 +117,19 @@
           'flex-row-reverse': clickPosition === 'inventory',
         }"
       >
-        <related-items
-          v-if="item?.isOk()"
-          class="pointer-events-auto"
-          :style="{ translate }"
-          :item="item.value"
-          :click-position="clickPosition"
-        />
         <craft-help
           v-if="item?.isOk()"
           class="pointer-events-auto"
           :style="{ translate }"
           :item="item.value"
           :config="config"
+          :click-position="clickPosition"
+        />
+        <related-items
+          v-if="item?.isOk()"
+          class="pointer-events-auto"
+          :style="{ translate }"
+          :item="item.value"
           :click-position="clickPosition"
         />
         <rate-limiter-state class="pointer-events-auto" />
@@ -163,6 +163,7 @@ import { useLeagues } from "@/web/background/Leagues";
 import { AppConfig } from "@/web/Config";
 import { parseClipboard, ParsedItem } from "@/parser";
 import CraftHelp from "@/web/craft-help/CraftHelp.vue";
+import { craftHelpWidth } from "@/web/craft-help/next-steps";
 import RelatedItems from "./related-items/RelatedItems.vue";
 import RateLimiterState from "./trade/RateLimiterState.vue";
 import UnidentifiedResolver from "./unidentified-resolver/UnidentifiedResolver.vue";
@@ -280,11 +281,19 @@ export default defineComponent({
       wm,
       checkPosition,
       advancedCheck,
+      () =>
+        item.value?.isOk()
+          ? craftHelpWidth(item.value.value, props.config.craftHelp)
+          : 0,
     );
 
     MainProcess.onEvent("MAIN->CLIENT::item-text", (e) => {
       if (e.target !== "price-check") return;
 
+      item.value = handleItemPaste({
+        clipboard: e.clipboard,
+        item: e.item as ParsedItem,
+      });
       placeFor(e.position);
       if (Host.isElectron && !e.focusOverlay) {
         trackArea(e.position);
@@ -293,10 +302,6 @@ export default defineComponent({
       wm.show(props.config.wmId);
       checkPosition.value = e.position;
       advancedCheck.value = e.focusOverlay;
-      item.value = handleItemPaste({
-        clipboard: e.clipboard,
-        item: e.item as ParsedItem,
-      });
 
       if (item.value.isOk()) {
         queuePricesFetch();

@@ -25,7 +25,7 @@ describe("parseBuild", () => {
     );
 
     expect(build?.passives).toEqual([
-      { id: "strength89", levels: [0, 100], note: "" },
+      { id: "strength89", levels: [0, 100], note: "", weaponSet: 0 },
     ]);
     expect(build?.skills.map(({ levels }) => levels)).toEqual([
       [0, 100],
@@ -46,6 +46,39 @@ describe("parseBuild", () => {
       file({ passives: [{ id: "a", additional_text: note }] }),
     );
     expect(build?.passives[0].note).toBe("Step #1\nNext: Life");
+  });
+
+  it("removes thousands of nested tags at once, and keeps other braces", () => {
+    const deep = "<b>{".repeat(50_000) + "a {b}" + "}".repeat(50_000);
+    const start = performance.now();
+    const build = parseBuild(
+      file({ passives: [{ id: "a", additional_text: deep }] }),
+    );
+
+    expect(build?.passives[0].note).toBe("a {b}");
+    expect(performance.now() - start).toBeLessThan(500);
+  });
+
+  it("replaces half of a surrogate pair, which the host cannot save", () => {
+    expect(parseBuild(file({ name: "a\ud800" }))?.name).toBe("a\ufffd");
+  });
+
+  it("limits the entries of a list", () => {
+    const skills = Array.from({ length: 5000 }, () => ({
+      id: "a",
+      support_skills: Array.from({ length: 50 }, () => "b"),
+    }));
+    const build = parseBuild(file({ skills }));
+
+    expect(build?.skills).toHaveLength(1000);
+    expect(build?.skills[0].supports).toHaveLength(10);
+  });
+
+  it("reads the weapon set of a passive", () => {
+    const build = parseBuild(
+      file({ passives: ["a", { id: "b", weapon_set: 2 }] }),
+    );
+    expect(build?.passives.map(({ weaponSet }) => weaponSet)).toEqual([0, 2]);
   });
 
   it("keeps only a secure web link", () => {

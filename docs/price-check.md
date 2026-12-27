@@ -193,6 +193,9 @@ jewel, a flask or a charm. Click it to open it. It stays open for the next items
 - **Prefixes and suffixes it can get** lists the modifiers that the item has room for, each at the best tier that its
   item level allows. It leaves out a modifier that cannot be on the item together with one that it has.
 
+Craft help needs to know which modifiers are prefixes and suffixes. The price check hotkey copies that, and text that you
+copied with `Ctrl + C` does not have it.
+
 The list has no odds, because the game's data does not include them. It does not have the modifiers that only an
 Essence or a desecration adds.
 

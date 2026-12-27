@@ -8,7 +8,7 @@ export interface Build {
   link: string | null;
   description: string;
   ascendancy: string;
-  passives: BuildEntry[];
+  passives: BuildPassive[];
   skills: BuildSkill[];
   slots: BuildSlot[];
 }
@@ -22,6 +22,11 @@ export interface BuildEntry {
   note: string;
 }
 
+export interface BuildPassive extends BuildEntry {
+  /** 1 or 2 for a passive that only one weapon set has, or 0. */
+  weaponSet: number;
+}
+
 export interface BuildSkill extends BuildEntry {
   supports: BuildEntry[];
 }
@@ -32,31 +37,40 @@ export interface BuildSlot extends BuildEntry {
 
 export const MAX_LEVEL = 100;
 /** The builds of the guide sites have up to 50 kB. */
-export const MAX_BUILD_BYTES = 1_000_000;
+export const MAX_BUILD_BYTES = 300_000;
+/** The most entries that are read from one list, several times what a character can have. */
+const MAX_ENTRIES = 1000;
+const MAX_SUPPORTS = 10;
 
 type Fields = Record<string, unknown>;
 
 const isFields = (value: unknown): value is Fields =>
   typeof value === "object" && value !== null && !Array.isArray(value);
-const textOf = (value: unknown) => (typeof value === "string" ? value : "");
+// Rust's JSON reader refuses a config with half of a surrogate pair in it
+const textOf = (value: unknown) =>
+  typeof value === "string" ? value.toWellFormed() : "";
 
 /** Removes the game's markup, such as `<red>{text}`, and keeps the text in it. */
 function plainText(value: unknown): string {
-  let text = textOf(value).replace(/\r\n/g, "\n");
-  let before;
-  do {
-    before = text;
-    text = text.replace(/<[^<>{}]*>\{([^{}]*)\}/g, "$1");
-  } while (text !== before);
-  return text.trim();
+  const isMarkup: boolean[] = [];
+  return textOf(value)
+    .replace(/\r\n/g, "\n")
+    .replace(/<[^<>{}]*>\{|[{}]/g, (part) => {
+      if (part !== "}") {
+        isMarkup.push(part !== "{");
+        return part === "{" ? part : "";
+      }
+      return isMarkup.pop() ? "" : part;
+    })
+    .trim();
 }
 
 /** Reads `[from, to]`, or the first level alone. */
 function levelsOf(value: unknown): LevelRange {
   const [from, to] = Array.isArray(value) ? (value as unknown[]) : [value];
   return [
-    typeof from === "number" ? from : 0,
-    typeof to === "number" ? to : MAX_LEVEL,
+    Number.isFinite(from) ? Number(from) : 0,
+    Number.isFinite(to) ? Number(to) : MAX_LEVEL,
   ];
 }
 
@@ -67,7 +81,7 @@ function entriesOf<T extends BuildEntry>(
   read: (entry: BuildEntry, fields: Fields) => T,
 ): T[] {
   if (!Array.isArray(list)) return [];
-  return list.flatMap((value: unknown) => {
+  return list.slice(0, MAX_ENTRIES).flatMap((value: unknown) => {
     const fields = isFields(value) ? value : { [idField]: value };
     const id = textOf(fields[idField]);
     if (!id) return [];
@@ -102,10 +116,17 @@ export function parseBuild(text: string): Build | null {
     link: webLink(file.link),
     description: plainText(file.description),
     ascendancy: textOf(file.ascendancy),
-    passives: entriesOf(file.passives, "id", (entry) => entry),
+    passives: entriesOf(file.passives, "id", (entry, fields) => ({
+      ...entry,
+      weaponSet: Number(fields.weapon_set) || 0,
+    })),
     skills: entriesOf(file.skills, "id", (entry, fields) => ({
       ...entry,
-      supports: entriesOf(fields.support_skills, "id", (support) => support),
+      supports: entriesOf(
+        fields.support_skills,
+        "id",
+        (support) => support,
+      ).slice(0, MAX_SUPPORTS),
     })),
     slots: entriesOf(file.inventory_slots, "inventory_id", (entry, fields) => ({
       ...entry,

@@ -18,14 +18,16 @@ export interface Passive {
 
 export interface GuideData {
   /** The names of the ascendancies and gems by id, in English. A gem's id is the last part of its game id. */
-  ascendancies: Record<string, string>;
-  gems: Record<string, string>;
+  ascendancies: Map<string, string>;
+  gems: Map<string, string>;
   passives: Map<string, Passive>;
   lines: Array<[Passive, Passive]>;
 }
 
 /** The file that `make-guide-data.mjs` writes. */
-interface GuideFile extends Pick<GuideData, "ascendancies" | "gems"> {
+interface GuideFile {
+  ascendancies: Record<string, string>;
+  gems: Record<string, string>;
   passives: Array<
     [
       id: string,
@@ -67,8 +69,8 @@ function readGuideFile(file: GuideFile): GuideData {
     }),
   );
   return {
-    ascendancies: file.ascendancies,
-    gems: file.gems,
+    ascendancies: new Map(Object.entries(file.ascendancies)),
+    gems: new Map(Object.entries(file.gems)),
     passives: new Map(file.passives.map(([id], i) => [id, passives[i]])),
     lines: file.lines.map(([from, to]) => [passives[from], passives[to]]),
   };
@@ -76,5 +78,5 @@ function readGuideFile(file: GuideFile): GuideData {
 
 export function gemRefName(data: GuideData, id: string): string {
   const key = id.slice(id.lastIndexOf("/") + 1);
-  return data.gems[key] ?? key;
+  return data.gems.get(key) ?? key;
 }

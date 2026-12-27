@@ -116,14 +116,22 @@ describe("useWindowArea", () => {
     vi.unstubAllGlobals();
   });
 
-  function windowArea() {
+  function windowArea(sidePanelRem = 0) {
     const wm = {
       size,
       active,
       poePanelWidth: computed(() => size.value.height * PANEL),
     };
     return present(
-      scope.run(() => useWindowArea(() => config.value, wm, press, isLocked)),
+      scope.run(() =>
+        useWindowArea(
+          () => config.value,
+          wm,
+          press,
+          isLocked,
+          () => sidePanelRem,
+        ),
+      ),
     );
   }
 
@@ -141,6 +149,22 @@ describe("useWindowArea", () => {
         dpr: 1.5,
       },
     ]);
+  });
+
+  it("includes the panel beside the window, away from the item", () => {
+    const { trackArea } = windowArea(10);
+    const { trackArea: withoutPanel } = windowArea();
+
+    for (const x of [300, 2000]) {
+      withoutPanel({ x, y: 500 });
+      const window = present(sent.at(-1)).area;
+      trackArea({ x, y: 500 });
+      expect(sent.at(-1)?.area).toEqual({
+        ...window,
+        x: x === 300 ? window.x : window.x - 160,
+        width: window.width + 160,
+      });
+    }
   });
 
   it("picks the side again and sends the new area when the overlay gets its size after the press", async () => {

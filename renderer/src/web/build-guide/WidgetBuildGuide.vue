@@ -73,13 +73,26 @@
               <div class="flex-1 min-w-0">
                 <span class="text-gray-200">{{ skill.name }}</span>
                 <div class="text-sm">{{ skill.supports.join(", ") }}</div>
-                <p class="text-sm text-gray-500 whitespace-pre-line">
-                  {{ skill.note }}
+                <p
+                  v-for="note in skill.notes"
+                  :key="note"
+                  class="text-sm text-gray-500 whitespace-pre-line"
+                >
+                  {{ note }}
                 </p>
               </div>
             </li>
           </ul>
           <template v-else>
+            <ui-tabs
+              v-if="hasWeaponSets"
+              :model-value="String(weaponSet)"
+              :tabs="[
+                { value: '1', label: t(':weapon_set', [1]) },
+                { value: '2', label: t(':weapon_set', [2]) },
+              ]"
+              @update:model-value="weaponSet = Number($event)"
+            />
             <passive-map
               :passives="mainPassives"
               :lines="data.lines"
@@ -91,6 +104,9 @@
               <template v-if="selected">
                 <div class="text-gray-200">{{ selected.name }}</div>
                 <p class="whitespace-pre-line">{{ selected.text }}</p>
+                <p class="whitespace-pre-line text-gray-500">
+                  {{ passiveNotes.get(selected) }}
+                </p>
               </template>
               <p v-else>{{ t(":point_at_passive") }}</p>
             </div>
@@ -107,9 +123,10 @@
                   @mouseenter="selected = passive"
                 >
                   <span class="w-40 shrink-0">{{ passive.name }}</span>
-                  <span class="flex-1 text-sm whitespace-pre-line">{{
-                    passive.text
-                  }}</span>
+                  <div class="flex-1 text-sm whitespace-pre-line">
+                    {{ passive.text }}
+                    <p class="text-gray-500">{{ passiveNotes.get(passive) }}</p>
+                  </div>
                 </li>
               </ul>
             </template>
@@ -215,7 +232,7 @@ async function openFile(e: Event) {
 const subtitle = computed(() => {
   if (!build.value) return "";
   const { ascendancy, author } = build.value;
-  return [data.value?.ascendancies[ascendancy] ?? ascendancy, author]
+  return [data.value?.ascendancies.get(ascendancy) ?? ascendancy, author]
     .filter(Boolean)
     .join(" · ");
 });
@@ -223,25 +240,25 @@ const subtitle = computed(() => {
 const forLevel = <T extends BuildEntry>(entries: T[]) =>
   entries.filter((entry) => isForLevel(entry, props.config.level));
 
-const SLOTS: Record<string, string | undefined> = {
-  weapon: ":slot_weapon",
-  offhand: ":slot_offhand",
-  helm: ":slot_helm",
-  bodyarmour: ":slot_bodyarmour",
-  gloves: ":slot_gloves",
-  boots: ":slot_boots",
-  amulet: ":slot_amulet",
-  ring: ":slot_ring",
-  belt: ":slot_belt",
-  flask: ":slot_flask",
-  charm: ":slot_charm",
-  trinket: ":slot_charm",
-};
+const SLOTS = new Map([
+  ["weapon", ":slot_weapon"],
+  ["offhand", ":slot_offhand"],
+  ["helm", ":slot_helm"],
+  ["bodyarmour", ":slot_bodyarmour"],
+  ["gloves", ":slot_gloves"],
+  ["boots", ":slot_boots"],
+  ["amulet", ":slot_amulet"],
+  ["ring", ":slot_ring"],
+  ["belt", ":slot_belt"],
+  ["flask", ":slot_flask"],
+  ["charm", ":slot_charm"],
+  ["trinket", ":slot_charm"],
+]);
 
 /** Returns the name of a slot such as `Ring2`, or its id when the app has no name for it. */
 function slotLabel(id: string): string {
   const kind = id.replace(/\d+$/, "");
-  const key = SLOTS[kind.toLowerCase()];
+  const key = SLOTS.get(kind.toLowerCase());
   const number = Number(id.slice(kind.length));
   const name = key ? t(key) : kind;
   return number > 1 ? `${name} ${number}` : name;
@@ -270,21 +287,43 @@ const skills = computed(() => {
     const info = ITEM_BY_REF("GEM", refName)?.[0];
     return { name: info?.name ?? refName, icon: info?.icon ?? "" };
   };
-  return forLevel(build.value?.skills ?? []).map(({ id, note, supports }) => ({
-    ...infoOf(id),
-    note,
-    supports: forLevel(supports).map((support) => infoOf(support.id).name),
-  }));
+  return forLevel(build.value?.skills ?? []).map((skill) => {
+    const supports = forLevel(skill.supports).map(({ id, note }) => ({
+      name: infoOf(id).name,
+      note,
+    }));
+    return {
+      ...infoOf(skill.id),
+      supports: supports.map(({ name }) => name),
+      notes: [
+        skill.note,
+        ...supports.map(({ name, note }) => note && `${name}: ${note}`),
+      ].filter(Boolean),
+    };
+  });
 });
 
+const weaponSet = shallowRef(1);
+const hasWeaponSets = computed(() =>
+  build.value?.passives.some((entry) => entry.weaponSet),
+);
 const passives = computed(() =>
-  forLevel(build.value?.passives ?? []).map(({ id }) =>
-    data.value?.passives.get(id),
+  forLevel(build.value?.passives ?? []).filter(
+    (entry) => !entry.weaponSet || entry.weaponSet === weaponSet.value,
   ),
 );
-const knownPassives = computed(() => passives.value.filter((p) => p != null));
+/** The passives of the shown weapon set that the game has, each with the guide's note. */
+const passiveNotes = computed(() => {
+  const notes = new Map<Passive, string>();
+  for (const { id, note } of passives.value) {
+    const passive = data.value?.passives.get(id);
+    if (passive) notes.set(passive, notes.get(passive) || note);
+  }
+  return notes;
+});
+const knownPassives = computed(() => [...passiveNotes.value.keys()]);
 const unknownPassives = computed(
-  () => passives.value.length - knownPassives.value.length,
+  () => passives.value.filter(({ id }) => !data.value?.passives.has(id)).length,
 );
 const mainPassives = computed(() =>
   knownPassives.value.filter(({ ascendancy }) => !ascendancy),

@@ -4,13 +4,18 @@ import { setupTests } from "@specs/vitest.setup";
 import { init } from "@/assets/data";
 import { type ParsedItem, parseClipboard } from "@/parser";
 import { type CraftData, possibleMods } from "@/web/craft-help/mod-pool";
+import { ModifierType } from "@/parser/modifiers";
 import {
+  craftHelpWidth,
+  knowsSlots,
   nextSteps,
   offersCraftHelp,
   openSlots,
 } from "@/web/craft-help/next-steps";
 import {
   ArmourHighValueRareItem,
+  MagicEmerald,
+  MagicGoldRing,
   MagicItem,
   MagicWarlordCuirass,
   NormalItem,
@@ -102,6 +107,44 @@ describe("nextSteps", () => {
       "Greater Regal Orb",
       "Perfect Regal Orb",
     ]);
+  });
+
+  it("offers no better orb for a jewel, whose modifiers all have level 1", () => {
+    const jewel = read(MagicEmerald);
+    const { prefix, suffix } = modsOf({ ...jewel, itemLevel: 1, newMods: [] });
+
+    expect([...prefix, ...suffix].every(({ tier }) => tier === 1)).toBe(true);
+    expect(orbsOf(jewel, "regal")).toEqual(["Regal Orb"]);
+  });
+
+  it("does not count a desecrated modifier for a Fracturing Orb", () => {
+    const item = read(ArmourHighValueRareItem);
+    const desecrate = (count: number): ParsedItem => ({
+      ...item,
+      newMods: item.newMods.map((mod, i, mods) =>
+        mod.info.generation && i >= mods.length - count
+          ? { ...mod, info: { ...mod.info, type: ModifierType.Desecrated } }
+          : mod,
+      ),
+    });
+
+    expect(stepIds(item)).toContain("fracture");
+    expect(stepIds(desecrate(3))).not.toContain("fracture");
+  });
+
+  it("does not know the slots of text without the kinds of the modifiers", () => {
+    const { rawText } = MagicGoldRing;
+    const withoutKinds = rawText.replace(/^\{.*\}\n/gm, "");
+
+    expect(knowsSlots(read(MagicGoldRing))).toBe(true);
+    expect(knowsSlots(read({ rawText: withoutKinds }))).toBe(false);
+  });
+
+  it("takes room beside the price check only for an item it covers", () => {
+    expect(craftHelpWidth(read(UniqueItem), true)).toBe(0);
+    expect(craftHelpWidth(read(MagicGoldRing), true)).toBeGreaterThan(
+      craftHelpWidth(read(MagicGoldRing)),
+    );
   });
 
   it("does not cover a unique", () => {

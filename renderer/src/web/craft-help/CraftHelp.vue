@@ -2,7 +2,10 @@
   <div
     v-if="offersCraftHelp(item)"
     class="mt-6 self-start layout-column min-h-0 bg-gray-800 text-gray-400 border-4 border-gray-900"
-    style="max-height: 80vh"
+    :style="{
+      maxHeight: '80vh',
+      width: `${craftHelpWidth(item, config.craftHelp)}rem`,
+    }"
     :class="clickPosition === 'stash' ? 'rounded-r-lg' : 'rounded-l-lg'"
   >
     <button
@@ -17,7 +20,7 @@
         :class="config.craftHelp ? 'fa-chevron-up' : 'fa-chevron-down'"
       />
     </button>
-    <div v-if="config.craftHelp" class="p-2 pt-0 w-96 overflow-y-auto min-h-0">
+    <div v-if="config.craftHelp" class="p-2 pt-0 overflow-y-auto min-h-0">
       <p v-if="blocked">{{ t(blocked) }}</p>
       <template v-else>
         <h3 class="text-gray-200">{{ t(":next") }}</h3>
@@ -90,7 +93,13 @@ import { useI18nNs } from "@/web/i18n";
 import UiItemImg from "@/web/ui/UiItemImg.vue";
 import type { PriceCheckWidget } from "../overlay/interfaces";
 import { type CraftData, loadCraftData, possibleMods } from "./mod-pool";
-import { nextSteps, offersCraftHelp, openSlots } from "./next-steps";
+import {
+  craftHelpWidth,
+  knowsSlots,
+  nextSteps,
+  offersCraftHelp,
+  openSlots,
+} from "./next-steps";
 
 const props = defineProps<{
   item: ParsedItem;
@@ -122,6 +131,7 @@ watch(
 const blocked = computed(() => {
   if (!itemIsModifiable(props.item)) return ":cannot_change";
   if (props.item.isUnidentified) return ":identify_first";
+  if (!knowsSlots(props.item)) return ":slots_unknown";
   return null;
 });
 

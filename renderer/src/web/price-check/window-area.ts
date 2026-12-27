@@ -47,12 +47,14 @@ export function priceWindowArea(
  * Returns the area of the price check window for the last key press, and a function that sends the area for a new
  * press to main, which follows the cursor in it. The area is sent again when the overlay's size changes. `offset` is
  * how far the user moved the window from its usual place, for each side, until Kalandra restarts or the size changes.
+ * `sidePanelRem` is the width of the panel beside the window, on the side away from the item, which the area includes.
  */
 export function useWindowArea(
   config: () => Pick<PriceCheckWidget, "hotkeyHold" | "wmWants">,
   wm: Pick<WidgetManager, "size" | "active" | "poePanelWidth">,
   pressPosition: Readonly<Ref<{ x: number; y: number }>>,
   isLocked: Readonly<Ref<boolean>>,
+  sidePanelRem: () => number = () => 0,
 ) {
   const areaFor = (pressX: number) =>
     priceWindowArea(
@@ -85,6 +87,7 @@ export function useWindowArea(
   function trackArea(position: { x: number; y: number }) {
     const { side, left, width } = areaFor(position.x);
     const { x, y } = isAtUsualPlace.value ? NOT_MOVED : moved[side];
+    const panel = sidePanelRem() * AppConfig().fontSize;
     Host.sendEvent({
       name: "OVERLAY->MAIN::track-area",
       payload: {
@@ -92,9 +95,9 @@ export function useWindowArea(
         closeThreshold: 2.5 * AppConfig().fontSize,
         from: position,
         area: {
-          x: left + x,
+          x: left + x - (side === "inventory" ? panel : 0),
           y: window.screenY + y,
-          width,
+          width: width + panel,
           height: wm.size.value.height - y,
         },
         dpr: window.devicePixelRatio,

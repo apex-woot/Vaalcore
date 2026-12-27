@@ -737,7 +737,8 @@
     "step_fracture": "Lock one random modifier, so nothing can remove it",
     "step_divine": "Roll the numbers of all modifiers again",
     "step_vaal": "As the last step, corrupt it for a random effect. Nothing can change it after that",
-    "open": "{0} open"
+    "open": "{0} open",
+    "slots_unknown": "Vaalcore cannot tell which modifiers are prefixes and which are suffixes. Check the item in the game with the price check hotkey."
   },
   "build_guide": {
     "name": "Build guide",
@@ -767,6 +768,7 @@
     "slot_ring": "Ring",
     "slot_belt": "Belt",
     "slot_flask": "Flask",
-    "slot_charm": "Charm"
+    "slot_charm": "Charm",
+    "weapon_set": "Weapon set {0}"
   }
 }

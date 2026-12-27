@@ -119,7 +119,8 @@ The Build guide shows a build from a guide site over the game: its gear, its gem
 
 `Level` hides everything that the guide has for another level. It follows your level ups while
 `Allow reading of Client.txt file` is checked in Settings. A unique is orange, and a click on it checks its price.
-Point at a passive on the tree to read what it does. A guide for an older version of the game can have passives that no
+Point at a passive on the tree to read what it does. For a guide with
+passives for each weapon set, buttons above the tree choose the set. A guide for an older version of the game can have passives that no
 longer exist, and the widget then says how many it left out.
 
 ## Widget pages
