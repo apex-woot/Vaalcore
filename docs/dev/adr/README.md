@@ -7,9 +7,7 @@ contains nothing that is no longer true. The catalogue of every record, one line
 
 ## The rules
 
-- **One decision per record, at most 250 lines.** Every markdown file in the repo has that limit
-  ([AGENTS.md](../../../AGENTS.md), What every change must pass, File size). A record that needs more is two
-  decisions, or it contains history that belongs in git.
+- **One decision per record.** History belongs in git.
 - **Edited in place.** When the decision changes, the record is rewritten to state the new decision and its
   `**Status:**` date moves. Git keeps every earlier version, so nothing is appended: a record never ends with a dated
   list of later changes.

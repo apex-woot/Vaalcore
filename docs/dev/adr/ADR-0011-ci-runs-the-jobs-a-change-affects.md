@@ -31,7 +31,7 @@ paths job must not skip the jobs that a required check names.
 this script.
 
 **4. Lint & Format runs on every push.** Reason: its pre-commit hooks include the checks that read every file of the
-repo (line limits, dashes, prose, links and the backlog indexes), so no path is outside it.
+repo (dashes, prose, links and the backlog indexes), so no path is outside it.
 
 **5. The Tests job keeps its name and checks its own steps.** It runs when the renderer or main is affected, and
 each half runs only for its own paths. Reason: a required status check named Tests keeps working, and GitHub

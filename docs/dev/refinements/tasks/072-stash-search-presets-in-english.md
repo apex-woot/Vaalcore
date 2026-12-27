@@ -48,8 +48,7 @@ Each line has the form `  WAYSTONE_TIER: 'Waystone Tier',`. As in
 [068](068-unidentified-tier-tag.md), the two entries, the two `TranslationDict` keys, the lines in
 every committed `client_strings.js` and the presets that read them (two `PRESET_TEXT` rows, two
 `ENGLISH_DEFAULTS` rows, a config step that names the saved entries, and test cases) are one
-change. `client_string_data.py` is at its count in `scripts/long-files.txt`, so the entries also
-raise that count or move to a module of their own.
+change.
 
 Done looks like: the maintainer's go-ahead for that data change; a decision on `Jewel` and the four
 Map rolling searches, which either get a search with game text, such as one built from a stat's

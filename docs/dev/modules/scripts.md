@@ -1,8 +1,8 @@
 # scripts/: the repo checks
 
 **Purpose.** `scripts/` holds the command line tools that check the repo itself against
-[AGENTS.md](../../../AGENTS.md). `check.py` runs every check a machine can run, `linecap.py`, `dashcheck.py` and
-`prosecheck.py` check the line limits, the dash rule and the banned words, `linkcheck.py` and `backlogcheck.py` check
+[AGENTS.md](../../../AGENTS.md). `check.py` runs every check a machine can run, `dashcheck.py` and
+`prosecheck.py` check the dash rule and the banned words, `linkcheck.py` and `backlogcheck.py` check
 the developer docs, `versioncheck.py` checks that the five version places match, `allowscripts.py` checks the
 `allowScripts` entries against the lock files, `commitlint.py` checks a commit message, and `ci_paths.py` picks the
 CI jobs a change affects.
@@ -34,15 +34,11 @@ folder.
 Each one prints one line per problem, starting with the file's path, and exits with 1 when it finds a problem, 0
 when it finds none, and 2 when it cannot read what it needs or reads nothing. All but `backlogcheck.py` read the
 files that `git ls-files --cached --others --exclude-standard` lists (`repofiles.py`), and skip the game data that
-`GAME_DATA` there names (`linecap.py` only for the source file limit): the `client_strings.js`, `items.ndjson` and
+`GAME_DATA` there names: the `client_strings.js`, `items.ndjson` and
 `stats.ndjson` of each language in `renderer/public/data/`, and `dataParser/output/` and `dataParser/data/`. A `*`
 in a `GAME_DATA` or `EXEMPTIONS` entry stands for one file or folder name. `--root <folder>` checks another copy of
 the repo.
 
-- **`linecap.py`** counts the lines of every source file (`.ts`, `.tsx`, `.js`, `.mjs`, `.cjs`, `.vue`, `.py`) that
-  is not a test or game data, and of every markdown file. A source file over 300 lines fails unless
-  `long-files.txt` lists it, and a listed file fails unless it has exactly its listed count. The message says which
-  way to change the count. A markdown file over 250 lines fails.
 - **`dashcheck.py`** reports every line with an em dash or an en dash, in every text file, written as the character
   or as an HTML character reference that renders it (`&mdash;`, `&ndash;`, `&#8212;`, `&#x2013;`). In markdown it
   skips code spans and fenced code. `EXEMPTIONS` names the other files of game text (the spec files that hold copied

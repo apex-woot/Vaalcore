@@ -28,7 +28,7 @@ layout and its reasons.
 4. **Close it in its own file.** Change the Status line to `done <date>` or `declined <date>` and
    add a History line that says what the task became, such as the commit subject or the reason for
    declining it. Do not write the status in this list, in a title or in another task
-   ([ADR-0008](../adr/ADR-0008-developer-docs-layout.md), decision 6).
+   ([ADR-0008](../adr/ADR-0008-developer-docs-layout.md), decision 5).
 5. **File what the close opened.** A close often leaves narrower work. Give it a new file with the
    next free number, and name it in the History of both tasks.
 6. **Add the new task to this list by hand**, with its number, title and link, in the same commit

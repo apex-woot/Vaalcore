@@ -33,15 +33,12 @@ sidebar shows the group names from `config.js`. A developer doc is plain GitHub 
 relative links to other developer docs and to repo files. Reason: each kind is read where it renders, and GitHub
 shows frontmatter as a table above the text.
 
-**5. Every markdown file is at most 250 lines.** A longer file is split by subject. Reason: a reader can read a file
-of that size in full.
-
-**6. Deferred work is one file per task.** A refinement is `docs/dev/refinements/tasks/NNN-slug.md` and a host check
+**5. Deferred work is one file per task.** A refinement is `docs/dev/refinements/tasks/NNN-slug.md` and a host check
 is `docs/dev/host/tasks/NNN-slug.md`. Each folder's `index.md` is kept by hand and lists every task by number and
 title only. A task's status is written on its own `**Status:**` line and nowhere else. Reason: a status written in
 two places goes out of date in one of them, and one place leaves nothing to reconcile.
 
-**7. Two parts of Cortex's layout are left out.** There is no readings directory: a figure in a doc states its date
+**6. Two parts of Cortex's layout are left out.** There is no readings directory: a figure in a doc states its date
 and the command that measures it again, in the sentence that uses it. The backlog indexes are kept by hand, not
 generated, and `scripts/backlogcheck.py` compares them with the task files
 ([ADR-0010](ADR-0010-scripts-check-the-written-rules.md)). Reason: Kalandra has one maintainer and few measured

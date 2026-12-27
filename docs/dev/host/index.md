@@ -29,7 +29,7 @@ behavior. [ADR-0008](../adr/ADR-0008-developer-docs-layout.md) gives the layout.
    task links. Note the build (a version or a commit) and the game patch.
 4. **Close it in its own file.** Change the Status line and add a History line with the date, the
    build, the game patch and what happened. Write the status on that line only
-   ([ADR-0008](../adr/ADR-0008-developer-docs-layout.md), decision 6).
+   ([ADR-0008](../adr/ADR-0008-developer-docs-layout.md), decision 5).
    A page or runbook that the run proved wrong is fixed in the same commit, since the run's result
    belongs in the doc that states the claim.
 5. **File what the run opened.** A bug the run found becomes a refinement with the log lines it

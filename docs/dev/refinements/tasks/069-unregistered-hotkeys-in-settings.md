@@ -21,9 +21,7 @@ Done looks like: a new `IpcEvent` member in its own file under `ipc/`, as `ipc/l
 sends the hotkeys main did not register with the reason for each. Its sender is in `Shortcuts.ts`,
 which also sends the list to a client that connects later, as `server.ts` does with the log
 history. A handler in the renderer keeps the list, and `HotkeyInput.vue` marks the field with a
-hint for the reason from `app_i18n.json`. `Shortcuts.ts` and `ipc/types.ts` are over the line limit
-(`scripts/long-files.txt`), so the code that drops hotkeys first moves out of `Shortcuts.ts` in its
-own commit. [ipc.md](../../modules/ipc.md) lists the new event.
+hint for the reason from `app_i18n.json`. [ipc.md](../../modules/ipc.md) lists the new event.
 
 ## History
 

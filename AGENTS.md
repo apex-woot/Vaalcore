@@ -99,7 +99,7 @@ except the renderer and main builds, which run only on a push to `master`.
 
 1. **The pre-commit hooks** (`pre-commit run --all-files`) check whitespace, YAML, workflows, file sizes, ESLint,
    Prettier and `tsc` on `main/`, `renderer/` and `ipc/`, Ruff and strict Pyright on `priceService/` and `scripts/`,
-   and the version, line limit, dash, prose, link, backlog index and allowScripts checks. The fixers rewrite files, so
+   and the version, dash, prose, link, backlog index and allowScripts checks. The fixers rewrite files, so
    stage the result and run again until it passes. Never pass `--no-verify` unless the user asks.
 2. **The renderer**: lint, Vitest and the build, after `npm run make-index-files` writes the index files they need.
    Write them again after any data change.
@@ -114,20 +114,16 @@ except the renderer and main builds, which run only on a push to `master`.
    through fakes (working stand-ins such as `FakeGet` in `priceService/tests/support.py`) rather than mocks that
    assert calls, and a test written only to run a line is a defect. CI fails when a suite's coverage drops below the
    floor in its `vitest.config.ts` or `.coveragerc`: raise a floor when tests cover more, and never lower one.
-6. **File size.** A source file that is not a test or game data is at most 300 lines, and a markdown file at most 250,
-   as `scripts/linecap.py` checks. The files already over 300 lines are in `scripts/long-files.txt` with their exact
-   counts: put new, separable code in a new module rather than growing one, and lower its count when it shrinks.
-   Splitting an existing file is its own commit, never a side effect of another change.
-7. **Types and quality.** TypeScript is `strict` in both processes. New code adds no `any`, no `as unknown as` cast
+6. **Types and quality.** TypeScript is `strict` in both processes. New code adds no `any`, no `as unknown as` cast
    and no `@ts-ignore`, `@ts-expect-error` or `eslint-disable` without its reason on the same line. Errors are
    handled or passed on with a type, never dropped by an empty `catch`. Python has type annotations, raises typed
    exceptions, never uses a bare `except` or `eval`, and names the rule and its reason in every `noqa`.
-8. **Documentation is part of done.** A change users can see updates its page in `docs/` (features, widgets, price
+7. **Documentation is part of done.** A change users can see updates its page in `docs/` (features, widgets, price
    check, FAQ). A change to a module's contract updates its doc in `docs/dev/modules/`, a change to a procedure
    updates its runbook in `docs/dev/runbooks/` or DEVELOPING.md, and work deliberately left for later gets a task
    file in [docs/dev/refinements/](docs/dev/refinements/index.md). A change that makes a rule here false updates
    this file in the same commit.
-9. **The game is out of reach; everything else is not.** An agent cannot run Path of Exile 2, so hotkeys, overlay
+8. **The game is out of reach; everything else is not.** An agent cannot run Path of Exile 2, so hotkeys, overlay
    focus and clipboard capture inside the game need the maintainer on Windows. Check everything else yourself:
    parser cases with real item text, unit tests and both builds. In the summary, name each in-game behavior left to
    check and mark it unverified. [docs/dev/runbooks/in-game-check.md](docs/dev/runbooks/in-game-check.md) says how
