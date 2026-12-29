@@ -25,6 +25,7 @@
 #import "log.h"
 #import "metal.h"
 #import "notch.h"
+#import "pool.h"
 #import "settings.h"
 
 #define GAME_BUNDLE_ID "com.GGG.PathOfExile2"
@@ -119,14 +120,16 @@ static void my_open_app(id self, SEL sel, NSURL *url, NSWorkspaceOpenConfigurati
     atomic_load_explicit(&real_open_app, memory_order_acquire)(self, sel, url, config, done);
 }
 
-// Hashes the game's executable off the main thread and logs whether this build has been tested. Warning only.
-static void check_build(void) {
+// Hashes the game's executable off the main thread and logs whether this build has been tested. Warning only, but for the
+// memory trim: that runs on one build.
+static void check_build(bool trim_memory) {
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
         char exe[2048], label[32];
         uint32_t n = sizeof exe;
         if (_NSGetExecutablePath(exe, &n)) { boost_log("boost: game build unknown hasn't been tested with boost yet; boosts run as set"); return; }
         if (boost_build_known(exe, label)) boost_log("boost: game build %s (validated)", label);
         else boost_log("boost: game build %s hasn't been tested with boost yet; boosts run as set", label);
+        if (trim_memory) pool_start(exe);
     });
 }
 
@@ -151,7 +154,7 @@ static void __attribute__((constructor)) boot(void) {
     boost_swap(NSWorkspace.class, @selector(openApplicationAtURL:configuration:completionHandler:), (IMP)my_open_app, (IMP *)&real_open_app);
     notch_start(settings.notch);  // before the game reads its config
     boost_metal_early(settings);  // now: before the game makes its first textures and pipelines
-    dispatch_async(dispatch_get_main_queue(), ^{ boost_metal_start(settings); check_build(); diag_start(settings, true); });
+    dispatch_async(dispatch_get_main_queue(), ^{ boost_metal_start(settings); check_build(settings.trim_memory); diag_start(settings, true); });
 #ifdef BOOST_DEV
     dev_start();  // private dev build only (dev/dev.mk)
 #endif

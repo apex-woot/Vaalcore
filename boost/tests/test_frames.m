@@ -20,6 +20,8 @@ void boost_log(const char *fmt, ...) {
     strlcat(all, line, sizeof all);
 }
 void passes_kept(unsigned long *t, unsigned long *v, unsigned long long *b) { *t = *v = 0, *b = 0; }
+void pool_made(size_t length, size_t options) { (void)length; (void)options; }
+void pool_log(void) {}
 static void no_present(id d, SEL s) { (void)d; (void)s; }
 static void frames(int n, double ms) {
     for (int i = 0; i < n; i++) {
@@ -44,6 +46,11 @@ static bool says(double median, double p99, double worst, unsigned long hitches)
 @end
 @implementation Tex
 @end
+BOOST_RETAINED static id new_sized(id d, SEL s, NSUInteger n, MTLResourceOptions o) { (void)d; (void)s; (void)n; (void)o; return nil; }
+__attribute__((noinline)) static void large(int count, NSUInteger mb, NSUInteger step, MTLResourceOptions o) {
+#pragma clang loop unroll(disable)
+    for (int i = 0; i < count; i++) h_buffer(nil, NULL, (mb + i * step) << 20, o);  // one place
+}
 static void sized_pass(NSUInteger w, NSUInteger h, NSUInteger level) {
     Tex *t = [Tex new];
     t.width = w, t.height = h;
@@ -342,6 +349,54 @@ int main(void) {
         log_gpu();
         CHECK(strstr(line, ": 0 textures 0.00 GB (-0.89, 0.0 min), 0 buffers 0.00 GB (-0.01, 0.0 min), 0 heaps 0.00 GB (-0.50, 0.0 min)"));
         printf("  ok   gpu_memory_by_size\n");
+
+        // Big shared buffers by who made them, and what a texture over one uses.
+        @autoreleasepool {
+            id<MTLDevice> d = MTLCreateSystemDefaultDevice();
+            count_making(d);
+            all[0] = 0;
+            log_gpu();
+            CHECK(!strstr(all, "shared buffers"));
+            NSMutableArray *made = [NSMutableArray array];
+            [made addObject:[d newBufferWithLength:16 << 20 options:0]];
+            [made addObject:[d newBufferWithLength:15 << 20 options:0]];
+            [made addObject:[d newBufferWithLength:16 << 20 options:MTLResourceStorageModePrivate]];
+            for (uintptr_t from = 0x35fc8d0; from; from = from == 0x35fc8d0 ? 0x3630e50 : 0) {
+                id o = [NSObject new];
+                gpu_made(o, GPU_BUFFER, 20 << 20, 0, 0, 0);
+                note_big(o, from);
+                [made addObject:o];
+            }
+            for (int i = 0; i < 2; i++)
+                for (NSUInteger k = 2 >> i; k; k--) {  // the second texture over a buffer replaces the first in the figures
+                    MTLTextureDescriptor *t = [MTLTextureDescriptor textureBufferDescriptorWithPixelFormat:MTLPixelFormatR32Uint width:k << 18 resourceOptions:0 usage:MTLTextureUsageShaderRead];
+                    CHECK([made[i] newTextureWithDescriptor:t offset:0 bytesPerRow:k << 20] != nil);
+                }
+            all[0] = 0;
+            log_gpu();
+            CHECK(strstr(all, "boost: shared buffers of 16 MB or more: 1 from the game's pool 20 MB, 1 for textures the CPU reads 20 MB, 1 others 16 MB; "
+                              "1 with a texture over them 16 MB, 1 MB of it in the texture"));
+            [made removeAllObjects];
+        }
+        all[0] = 0;
+        log_gpu();
+        CHECK(!strstr(all, "shared buffers") && !viewed.n && !viewed.bytes && !in_view && !big[FROM_OTHERS].bytes);
+        printf("  ok   big_shared_buffers\n");
+
+        // Buffers over 64 MB: once for each size, options and place, at most 8.
+        o_buffer = (IMP)new_sized;
+        all[0] = 0;
+        large(3, 72, 0, 0);
+        large(1, 64, 0, 0);
+        CHECK(strstr(all, "boost: a buffer of 75497472 bytes, options 0x0, made at test_frames+0x") == all && strstr(all, " < ") && !strstr(all + 1, "boost: "));
+        large(1, 72, 0, 32);
+        CHECK(strstr(line, "options 0x20, made at"));
+        all[0] = 0;
+        large(20, 100, 1, 0);
+        int lines = 0;
+        for (const char *l = all; (l = strstr(l, "boost: ")); l++) lines++;
+        CHECK(lines == 6);
+        printf("  ok   large_buffers\n");
 
         // 256 MB from malloc, in small and large blocks; 512 MB with a tag; 256 MB with none; and 1 GB never written.
         double ms = 0;

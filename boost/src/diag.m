@@ -19,6 +19,7 @@
 #import "hooks.h"
 #import "log.h"
 #import "passes.h"
+#import "pool.h"
 
 _Atomic unsigned long diag_small_passes, diag_merged_passes, diag_concurrent_encoders, diag_cut_debug, diag_cut_residency,
     diag_splits, diag_most_passes;
@@ -130,9 +131,9 @@ static void log_game(boost_settings_t s) {
     NSDictionary *info = NSBundle.mainBundle.infoDictionary;
     boost_log("boost: game version %s (%s)", [info[@"CFBundleShortVersionString"] description].UTF8String,
               [info[@"CFBundleVersion"] description].UTF8String);
-    boost_log("boost: settings: boost %s, concurrent compute %s, notch fullscreen size %s, small passes as compute %s, pass merging %s",
+    boost_log("boost: settings: boost %s, concurrent compute %s, notch fullscreen size %s, small passes as compute %s, pass merging %s, memory trim %s",
               s.enabled ? "on" : "off", s.concurrent_compute ? "on" : "off", s.notch ? "on" : "off",
-              s.small_passes ? "on" : "off", s.merge_passes ? "on" : "off");
+              s.small_passes ? "on" : "off", s.merge_passes ? "on" : "off", s.trim_memory ? "on" : "off");
 }
 
 // ---- The game's graphics settings: the [DISPLAY] section of its config -------------------------------------------
@@ -301,8 +302,33 @@ static void h_present_d(id d, SEL s, CFTimeInterval t) {
 // The calls that make a pipeline or a texture, counted. Of the many Metal has, these are the ones the game's code makes.
 typedef id (*pipeline_fn)(id, SEL, id, NSError **) BOOST_RETAINED;
 typedef id (*texture_fn)(id, SEL, MTLTextureDescriptor *) BOOST_RETAINED;
-static IMP o_render_pipeline, o_compute_pipeline, o_texture, o_heap_texture, o_buffer, o_heap, o_heap_buffer, o_heap_buffer_at;
+static IMP o_render_pipeline, o_compute_pipeline, o_texture, o_heap_texture, o_buffer, o_heap, o_heap_buffer, o_heap_buffer_at, o_view;
 #define ORIG(o) __atomic_load_n(&(o), __ATOMIC_ACQUIRE)
+
+// Where a call came from: caller and the calls above it, newest first.
+enum { CALLS = 4 };
+static void calls_from(void *caller, void *calls[CALLS]) {
+    void *stack[CALLS + 4];  // boost's own calls come first
+    memset(calls, 0, CALLS * sizeof *calls);
+    calls[0] = caller;
+    const int n = backtrace(stack, CALLS + 4);
+    for (int i = 0; i < n; i++)
+        if (stack[i] == caller) {
+            for (int k = 0; k < CALLS && i + k < n; k++) calls[k] = stack[i + k];
+            break;
+        }
+}
+static void name_calls(void *const calls[CALLS], char *from, size_t size) {  // as offsets in their files
+    from[0] = 0;
+    for (int k = 0; k < CALLS && calls[k]; k++) {
+        Dl_info di;
+        const size_t at = strlen(from);
+        if (dladdr(calls[k], &di) && di.dli_fname) {
+            const char *s = strrchr(di.dli_fname, '/');
+            snprintf(from + at, size - at, "%s%s+0x%lx", k ? " < " : "", s ? s + 1 : di.dli_fname, (char *)calls[k] - (char *)di.dli_fbase);
+        } else snprintf(from + at, size - at, "%s%p", k ? " < " : "", calls[k]);
+    }
+}
 
 // ---- The game's GPU memory by what it is ------------------------------------------------------------------------------
 
@@ -323,6 +349,10 @@ typedef struct {
 static os_unfair_lock gpu_lk = OS_UNFAIR_LOCK_INIT;
 static group_t groups[GPU_KINDS + GROUPS];  // the first GPU_KINDS: sizes that don't fit in the others
 static int n_groups;
+// Shared buffers of 16 MB or more, by who made them, and those with a texture over them: how much of a buffer its texture uses.
+enum { FROM_POOL, FROM_CPU_TEXTURE, FROM_OTHERS, FROMS, BIG = 16 << 20 };
+static struct { long n; long long bytes; } big[FROMS], viewed;
+static long long in_view;
 
 @interface BoostSized : NSObject {
 @public
@@ -330,6 +360,9 @@ static int n_groups;
     long long bytes;
     double born;
     bool in_heap;  // group is its heap's
+    bool is_big;
+    int from;
+    long long view;  // bytes of the last texture made over it
 }
 @end
 @implementation BoostSized
@@ -337,6 +370,8 @@ static int n_groups;
     os_unfair_lock_lock(&gpu_lk);
     if (in_heap) group->used_n--, group->used -= bytes;
     else group->n--, group->bytes -= bytes, group->born -= born;
+    if (is_big) big[from].n--, big[from].bytes -= bytes;
+    if (view) viewed.n--, viewed.bytes -= bytes, in_view -= view;
     os_unfair_lock_unlock(&gpu_lk);
 }
 @end
@@ -419,6 +454,15 @@ static void log_gpu(void) {
               "%ld buffers %.2f GB (%+.2f, %.1f min), %ld heaps %.2f GB (%+.2f, %.1f min), %.2f GB of it used by %ld buffers and textures",
               SUM(GPU_TEXTURE), SUM(GPU_BUFFER), SUM(GPU_HEAP), used / 1073741824, used_n);
 #undef SUM
+    os_unfair_lock_lock(&gpu_lk);
+    __typeof__(big[0]) b[FROMS], v = viewed;
+    memcpy(b, big, sizeof b);
+    const long long w = in_view;
+    os_unfair_lock_unlock(&gpu_lk);
+    if (b[0].n + b[1].n + b[2].n)
+        boost_log("boost: shared buffers of 16 MB or more: %ld from the game's pool %.0f MB, %ld for textures the CPU reads %.0f MB, %ld others %.0f MB; "
+                  "%ld with a texture over them %.0f MB, %.0f MB of it in the texture", b[FROM_POOL].n, b[FROM_POOL].bytes / 1048576.0, b[FROM_CPU_TEXTURE].n,
+                  b[FROM_CPU_TEXTURE].bytes / 1048576.0, b[FROM_OTHERS].n, b[FROM_OTHERS].bytes / 1048576.0, v.n, v.bytes / 1048576.0, w / 1048576.0);
     qsort(now, GPU_KINDS + GROUPS, sizeof *now, by_bytes);
     log_groups("the largest", now, GPU_KINDS + GROUPS, false, t);
     qsort(now, GPU_KINDS + GROUPS, sizeof *now, by_growth);
@@ -439,11 +483,53 @@ BOOST_RETAINED static id h_texture(id d, SEL s, MTLTextureDescriptor *t) {
     gpu_made(x, GPU_TEXTURE, x.allocatedSize, (unsigned)t.width, (unsigned)t.height, (unsigned)t.pixelFormat);
     return x;
 }
+// Buffers over 64 MB: who makes them. Once for each size, options and calls.
+static void note_large(NSUInteger length, MTLResourceOptions options, void *caller) {
+    enum { LARGE_SHOWN = 8 };
+    typedef struct { NSUInteger length, options; void *calls[CALLS]; } large_t;
+    static large_t shown[LARGE_SHOWN];
+    static int n_shown;
+    large_t b = {length, options, {0}};
+    calls_from(caller, b.calls);
+    os_unfair_lock_lock(&gpu_lk);
+    bool new = n_shown < LARGE_SHOWN;
+    for (int i = 0; i < n_shown; i++) new = new && memcmp(&shown[i], &b, sizeof b);
+    if (new) shown[n_shown++] = b;
+    os_unfair_lock_unlock(&gpu_lk);
+    if (!new) return;
+    char from[400];
+    name_calls(b.calls, from, sizeof from);
+    boost_log("boost: a buffer of %lu bytes, options 0x%lx, made at %s", length, options, from);
+}
+static void note_big(id made, uintptr_t from) {  // from: where the call returns to, from the start of its file
+    __unsafe_unretained BoostSized *s = objc_getAssociatedObject(made, K_SIZED);
+    if (!s) return;
+    os_unfair_lock_lock(&gpu_lk);
+    s->is_big = true, s->from = from == 0x35fc8d0 ? FROM_POOL : from == 0x3630e50 ? FROM_CPU_TEXTURE : FROM_OTHERS;  // of build 69f7f335c0ba
+    big[s->from].n++, big[s->from].bytes += s->bytes;
+    os_unfair_lock_unlock(&gpu_lk);
+}
+typedef id (*view_fn)(id, SEL, MTLTextureDescriptor *, NSUInteger, NSUInteger) BOOST_RETAINED;
+BOOST_RETAINED static id h_view(id b, SEL s, MTLTextureDescriptor *t, NSUInteger offset, NSUInteger row) {
+    id<MTLTexture> x = ((view_fn)ORIG(o_view))(b, s, t, offset, row);
+    __unsafe_unretained BoostSized *of = x && [b length] >= BIG ? objc_getAssociatedObject(b, K_SIZED) : nil;
+    if (!of || !of->is_big) return x;
+    os_unfair_lock_lock(&gpu_lk);
+    if (!of->view) viewed.n++, viewed.bytes += of->bytes;
+    in_view += (long long)(row * t.height) - of->view, of->view = row * t.height;
+    os_unfair_lock_unlock(&gpu_lk);
+    return x;
+}
 typedef id (*buffer_fn)(id, SEL, NSUInteger, MTLResourceOptions) BOOST_RETAINED;
 typedef id (*heap_fn)(id, SEL, MTLHeapDescriptor *) BOOST_RETAINED;
 BOOST_RETAINED static id h_buffer(id d, SEL s, NSUInteger n, MTLResourceOptions o) {
     id<MTLBuffer> x = ((buffer_fn)ORIG(o_buffer))(d, s, n, o);
     gpu_made(x, GPU_BUFFER, x.allocatedSize, 0, 0, 0);
+    pool_made(n, o);
+    Dl_info di;
+    void *const caller = __builtin_return_address(0);
+    if (n >= BIG && !(o & MTLResourceStorageModeMask) && dladdr(caller, &di)) note_big(x, (uintptr_t)caller - (uintptr_t)di.dli_fbase);
+    if (n > 64 << 20) note_large(n, o, caller);
     return x;
 }
 BOOST_RETAINED static id h_heap(id d, SEL s, MTLHeapDescriptor *p) {
@@ -482,12 +568,14 @@ static void count_making(id<MTLDevice> dev) {
     boost_swap(hc, @selector(newBufferWithLength:options:offset:), (IMP)h_heap_buffer_at, &o_heap_buffer_at);
     boost_swap(c, @selector(newBufferWithLength:options:), (IMP)h_buffer, &o_buffer);
     boost_swap(c, @selector(newHeapWithDescriptor:), (IMP)h_heap, &o_heap);
+    Class bc = [(id)[dev newBufferWithLength:16 options:0] class];
+    boost_swap(bc, @selector(newTextureWithDescriptor:offset:bytesPerRow:), (IMP)h_view, &o_view);
 }
 
 // ---- The game's Metal objects that stay -----------------------------------------------------------------------------
 
 // Counted by kind, thread and the calls that made them. Those used before a sample began and still there at its end stay.
-enum { PLACES = 64, CALLS = 4, PLACES_SHOWN = 8, STAY_LOGGED = 10 };  // the layer keeps up to 3 drawables: under 10 isn't logged
+enum { PLACES = 64, PLACES_SHOWN = 8, STAY_LOGGED = 10 };  // the layer keeps up to 3 drawables: under 10 isn't logged
 typedef struct {
     void *calls[CALLS];
     uint64_t tid;
@@ -541,13 +629,8 @@ static place_t *place_for(diag_kind_t kind, void *const calls[CALLS], uint64_t t
 }
 void diag_made(id made, diag_kind_t kind, void *caller) {
     if (!made) return;
-    void *stack[CALLS + 4], *calls[CALLS] = {caller};  // boost's own calls come first
-    const int n = backtrace(stack, CALLS + 4);
-    for (int i = 0; i < n; i++)
-        if (stack[i] == caller) {
-            for (int k = 0; k < CALLS && i + k < n; k++) calls[k] = stack[i + k];
-            break;
-        }
+    void *calls[CALLS];
+    calls_from(caller, calls);
     uint64_t tid = 0;
     pthread_threadid_np(NULL, &tid);
     BoostMade *m = [BoostMade new];
@@ -601,15 +684,8 @@ static void log_stay(void) {
     for (int i = 0; i < n && i < PLACES_SHOWN; i++) {
         const place_t *p = &now[i];
         if (p->used - p->recent < STAY_LOGGED) return;
-        char from[400] = "";
-        for (int k = 0; k < CALLS && p->calls[k]; k++) {
-            Dl_info di;
-            const size_t at = strlen(from);
-            if (dladdr(p->calls[k], &di) && di.dli_fname) {
-                const char *s = strrchr(di.dli_fname, '/');
-                snprintf(from + at, sizeof from - at, "%s%s+0x%lx", k ? " < " : "", s ? s + 1 : di.dli_fname, (char *)p->calls[k] - (char *)di.dli_fbase);
-            } else snprintf(from + at, sizeof from - at, "%s%p", k ? " < " : "", p->calls[k]);
-        }
+        char from[400];
+        name_calls(p->calls, from, sizeof from);
         boost_log("boost: %ld %s still there %.0f s or more after use, made on thread %s (%llu) at %s; references to one: %ld", p->used - p->recent,
                   names[p->kind], SAMPLE_SECS, p->thread[0] ? p->thread : "without a name", p->tid, from[0] ? from : "other places", p->refs);
     }
@@ -896,6 +972,7 @@ static void sample_and_log(void) {
         dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
             log_footprint();
             log_gpu();
+            pool_log();
             log_stay();
         });
         prev_snap = s1;

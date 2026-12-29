@@ -7,6 +7,7 @@
 #include "log.h"
 #include "metal.h"
 #include "passes.h"
+#include "pool.h"
 
 void boost_metal_early(boost_settings_t s) {
     if (!s.small_passes) return;  // the only part with device-level hooks
@@ -52,5 +53,6 @@ void boost_metal_start(boost_settings_t s) {
     diag_install(cls, dev);  // first: every other command-buffer hook wraps its counting
     pool_metalfx();
     if (s.concurrent_compute) compute_install(cls);
-    passes_install(dev, cls, s.small_passes, s.merge_passes);  // last: its command-buffer hooks wrap compute's
+    passes_install(dev, cls, s.small_passes, s.merge_passes);  // its command-buffer hooks wrap compute's
+    if (s.trim_memory) pool_install(cls);  // last: it looks at where the game calls from
 }

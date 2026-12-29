@@ -4,7 +4,7 @@
 #import "Installer.h"
 #import "SharedLaunch.h"
 
-NSArray<NSString *> *PBSettingKeys(void) { return @[@"enabled", @"concurrent_compute", @"notch", @"small_passes", @"merge_passes"]; }
+NSArray<NSString *> *PBSettingKeys(void) { return @[@"enabled", @"concurrent_compute", @"notch", @"small_passes", @"merge_passes", @"trim_memory"]; }
 NSString *PBSettingsPath(void) { return [SLFolder(SLBoost) stringByAppendingPathComponent:@"settings.json"]; }
 
 static BOOL isBool(id v) { return [v isKindOfClass:[NSNumber class]] && CFGetTypeID((__bridge CFTypeRef)v) == CFBooleanGetTypeID(); }
@@ -39,7 +39,7 @@ NSColor *PBTile(void) { return [NSColor colorWithSRGBRed:0.157 green:0.157 blue:
 
 static NSString *Title(NSString *key) {
     return @{@"enabled": @"Boost", @"concurrent_compute": @"Concurrent compute", @"notch": @"Notch fullscreen size",
-             @"small_passes": @"Small passes as compute", @"merge_passes": @"Pass merging"}[key];
+             @"small_passes": @"Small passes as compute", @"merge_passes": @"Pass merging", @"trim_memory": @"Memory trim"}[key];
 }
 
 static NSString *Tip(NSString *key) {
@@ -54,6 +54,7 @@ static NSString *Tip(NSString *key) {
                          @"compute work. Saves about 1.5 ms of GPU time per frame.",
         @"merge_passes": @"Merges render passes that draw to the same targets, and starts the GPU on long frames sooner. "
                          @"A small gain.",
+        @"trim_memory": @"Frees upload memory the game keeps but no longer uses. Acts only on the game build it was made for.",
     }[key];
 }
 

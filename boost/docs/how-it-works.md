@@ -150,6 +150,36 @@ wait for the next, and ones the game drops without committing count too. This re
 the three places where it makes a command buffer it retains it at once, and it uses a blit encoder only until it ends it. The
 label the game makes for each upload is a string of its own and still stays, some tens of bytes a frame.
 
+**Memory trim** (`src/pool.cpp`). The game copies textures to the GPU through 16 MB upload pages. When the GPU is done with a
+page, the game puts it on a list of free pages and never releases it, so the list stays as long as the most a loading
+screen ever needed. The buffers that change every frame, such as those of particles, go on the same list. The game gives a free
+buffer to the next one that asks for the same options and no more than its length, whatever it was used for before.
+
+Boost looks at the list after each commit of the game's present method, so once or a few times a frame. Every 10 seconds it lets go of
+at most 8 buffers with options 0:
+
+- First those that stayed on the list for a minute, the largest first, as long as 64 MB of free buffers are left. It leaves those
+  under 64 KB alone. It knows how long each one stayed from the order of the list, because the game puts a buffer back at the end.
+- Then upload pages the game didn't need. While it loads, it goes through all of its free pages in turn, so none of them stays for
+  a minute. Boost notes the least number that were free in the 10 seconds, and lets go of that many, less 8 that it keeps.
+
+If the game needs more later, it makes new ones, as it did the first time. That takes about 1.1 ms for 16 MB on an M4 Pro, with the
+first write to all of it.
+
+This is the one part that changes the game's own memory: it takes entries off that list, under the game's own lock, and
+drops the game's reference to each, as the game does with a buffer it no longer needs. These rules keep it safe:
+
+- It runs only when the SHA-256 of the executable is the one build whose code was read (starting `69f7f335c0ba`). On any other
+  build it logs one line and stays off.
+- It runs only inside the commits of the game's own present method, where the game uses the renderer right after the call. So the
+  renderer is there, and with it the list. Boost also holds a reference to the pool while it looks. If another thread has the lock, it skips that commit. It holds the lock for
+  a few microseconds at most, every 10 seconds, and for less than one otherwise.
+- It checks each pointer, the size of the list and every entry before it uses them. Before it takes any, it checks that every free
+  buffer has the game's own kind of reference count and no other owner. The first check that fails turns it off until the
+  game restarts, with a line in the log.
+- The release comes 10 seconds later on a background thread, so the GPU has long finished. Metal also keeps a buffer that a
+  command buffer still uses. Once the game exits, boost releases nothing more.
+
 **MetalFX** (`src/metal.m`, always on). The game calls MetalFX's `encodeToCommandBuffer:` on worker threads that have no
 autorelease pool, so what MetalFX leaves to the caller's pool stays until the game quits: a blit encoder for every upscale
 at the least. Boost runs the call in a pool of its own, for every MetalFX class that has the method. The method returns
@@ -158,7 +188,7 @@ nothing, so nothing in that pool is the game's.
 ## Game builds
 
 The library hashes the game's executable (SHA-256, off the main thread) and compares it with a list compiled into it
-(`src/builds.c`; the app uses the same list). The list only drives a warning: on any build every switch works as set. An
+(`src/builds.c`; the app uses the same list). The list only drives a warning: on any build every switch works as set, except Memory trim, which has a build of its own. An
 unlisted build gets "This game version might be supported (Untested)" in the app (a listed one: "This game version is supported"), and the log says
 `game build <12 hex digits> hasn't been tested with boost yet; boosts run as set`. A build is added after checking it:
 fps, an image comparison, and GPU memory across fullscreen toggles.
@@ -227,6 +257,21 @@ which GPU time is measured.
   and `grew the most: ...`: the 6 largest groups and the 6 that grew the most since the line before, from 8 MB. Textures
   are grouped by size and pixel format (the number of the `MTLPixelFormat`), buffers and heaps by size up to a power of two.
   A group that grows while its mean age rises by 5 minutes a line keeps what it has: nothing in it goes.
+- `shared buffers of 16 MB or more: 60 from the game's pool 1010 MB, 4 for textures the CPU reads 64 MB, 0 others 0 MB; 25 with a
+  texture over them 400 MB, 30 MB of it in the texture`: those that exist, by the place in the game's code that made them (as in build
+  `69f7f335c0ba`). The game puts a texture over the index buffers of its meshes. The rest of such a buffer is waste, because the
+  game gives a small mesh a whole upload page when one is free. A buffer counts with its last texture until the buffer goes, so free
+  ones count too.
+- `the game's buffer pool: free: 4 of 16 MB or more 64 MB, 5 smaller 9 MB, 2 with other options 32 MB; since the last line 40
+  buffers 640 MB let go, 3 made of 16 MB or more, 12 smaller; blocks: 41 private (options 0x20) 1312 MB, 1100 MB of it used, 7 less than a quarter used, 3 empty 96 MB, at
+  most 5 empty at once; arenas: 2 for uniforms, 1 for arguments`: what Memory trim saw in the last 10 seconds. Many let go and many made in the same line mean that the trim
+  takes buffers the game still needs. The made ones include a few that never go on the list. Blocks are the buffers of 32 MB or more that the game hands out in parts, by their `MTLResourceOptions`. An empty one has no part
+  in use, and counts as less than a quarter used too. "At most" is since the last line. If the used and free parts of a block ever
+  don't add up to its length, boost logs that once and leaves the blocks out. An arena takes 48 MB for uniforms and 12 MB for arguments. The line is missing when Memory trim is off.
+- `memory trim: no frame of the game matched in the first minute, so it does nothing`: boost never saw a commit of the game's present
+  method, so it never looked at the list.
+- `a buffer of 75759616 bytes, options 0x0, made at Path of Exile 2+0x35fc8d0 < ...`: a buffer over 64 MB, once for each size, options
+  and calls, at most 8 lines.
 - `46400 command buffers still there 10 s or more after use, made on thread main (259) at Path of Exile 2+0x3605f44 < Path of
   Exile 2+0x361c4b4 < ...; references to one: 1`: the game's command buffers, blit encoders and drawables that stay long
   after they were committed or made, by thread and by the calls that made them, newest call first, as offsets in the file.
@@ -251,13 +296,14 @@ the next launch and starts over, so the two never take more than about 1 MB.
   when Notch fullscreen size is on (and its undo). Steam's *Verify integrity of game files* never undoes boost.
 - **The network.** Boost doesn't use the network or touch game traffic.
 - **Gameplay.** Boost doesn't read game state such as characters, items or network data, and doesn't send input. It only
-  changes how the game calls Metal and one display-mode function (in memory; nothing on disk except the config height above).
+  changes how the game calls Metal and one display-mode function, and shortens one list of free buffers (in memory; nothing on
+  disk except the config height above).
 - **PoE2 Mac Controller's files and settings.** The only shared thing is the Steam launch option, edited by the rules above.
 
 ## Tests
 
 `make test` runs the shared-launch module against fake `localconfig.vdf` files (every cell of the table above, both
-install orders), the settings and notch-record readers, the build list, the figures of the health lines, a launcher test (the environment it builds for each
+install orders), the settings and notch-record readers, the build list, the figures of the health lines, the memory trim on a pool like the game's, a launcher test (the environment it builds for each
 combination of installed libraries), a load test with a hardened host that uses the game's bundle id, tests of the
 concurrent-compute and pass hooks and kernels on a stand-in host, and the app's command line against a temporary home and
 a stand-in Steam folder. Nothing in the tests touches the real Steam or the real game.

@@ -137,11 +137,11 @@ check "uninstall_restores_notch: line removed" "(none)" "$(line)"
 # set_and_read_settings
 fresh settings
 app --install >/dev/null 2>&1
-check "set_and_read_settings: defaults" "enabled on|concurrent_compute on|notch on|small_passes on|merge_passes on" "$(app --settings | paste -sd'|' -)"
+check "set_and_read_settings: defaults" "enabled on|concurrent_compute on|notch on|small_passes on|merge_passes on|trim_memory on" "$(app --settings | paste -sd'|' -)"
 app --set notch=off >/dev/null; rc=$?
 check "set_and_read_settings: --set exit 0" 0 $rc
 check "set_and_read_settings: notch off" "notch off" "$(app --settings | grep '^notch')"
-check "set_and_read_settings: all five keys written" 5 "$(tr ',' '\n' < "$B/settings.json" | grep -cE '"(enabled|concurrent_compute|notch|small_passes|merge_passes)" ?: ?(true|false)')"
+check "set_and_read_settings: all six keys written" 6 "$(tr ',' '\n' < "$B/settings.json" | grep -cE '"(enabled|concurrent_compute|notch|small_passes|merge_passes|trim_memory)" ?: ?(true|false)')"
 check "set_and_read_settings: written as JSON false" 1 "$(tr ',' '\n' < "$B/settings.json" | grep -cE '"notch" ?: ?false')"
 app --set notch=on >/dev/null
 check "set_and_read_settings: notch on again" "notch on" "$(app --settings | grep '^notch')"

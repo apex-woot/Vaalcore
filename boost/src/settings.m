@@ -11,7 +11,7 @@ static bool bool_key(NSDictionary *d, NSString *key) {  // on unless the value i
 }
 
 boost_settings_t boost_settings_read(const char *path) {
-    boost_settings_t s = {true, true, true, true, true};
+    boost_settings_t s = {true, true, true, true, true, true};
     if (!path) return s;
     @autoreleasepool {
         NSData *data = [NSData dataWithContentsOfFile:[NSString stringWithUTF8String:path]];
@@ -23,6 +23,7 @@ boost_settings_t boost_settings_read(const char *path) {
         s.notch = bool_key(root, @"notch");
         s.small_passes = bool_key(root, @"small_passes");
         s.merge_passes = bool_key(root, @"merge_passes");
+        s.trim_memory = bool_key(root, @"trim_memory");
     }
     return s;
 }

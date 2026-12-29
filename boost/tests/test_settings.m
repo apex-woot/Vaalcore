@@ -15,7 +15,7 @@ static boost_settings_t read_text(NSString *text) {
     [NSFileManager.defaultManager removeItemAtPath:p error:nil];
     return s;
 }
-static bool all_true(boost_settings_t s) { return s.enabled && s.concurrent_compute && s.notch && s.small_passes && s.merge_passes; }
+static bool all_true(boost_settings_t s) { return s.enabled && s.concurrent_compute && s.notch && s.small_passes && s.merge_passes && s.trim_memory; }
 
 static void settings_missing_file_defaults(void) {
     CHECK(all_true(boost_settings_read("/nonexistent/dir/settings.json")));
@@ -32,7 +32,9 @@ static void settings_reads_each_key(void) {
     s = read_text(@"{\"small_passes\":false}");
     CHECK(!s.small_passes && s.enabled && s.concurrent_compute && s.notch && s.merge_passes);
     s = read_text(@"{\"merge_passes\":false,\"extra\":1}");
-    CHECK(!s.merge_passes && s.enabled && s.concurrent_compute && s.notch && s.small_passes);
+    CHECK(!s.merge_passes && s.enabled && s.concurrent_compute && s.notch && s.small_passes && s.trim_memory);
+    s = read_text(@"{\"trim_memory\":false}");
+    CHECK(!s.trim_memory && s.enabled && s.concurrent_compute && s.notch && s.small_passes && s.merge_passes);
     s = read_text(@"{\"notch\":true,\"enabled\":true}");
     CHECK(all_true(s));
     printf("  ok   settings_reads_each_key\n");

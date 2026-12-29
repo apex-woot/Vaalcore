@@ -3,9 +3,9 @@
 VERSION  := 0.1.1
 ARCH     := -arch arm64 -mmacosx-version-min=13.0
 CFLAGS   := -O2 -g -Wall -Wextra -Werror $(ARCH) -Isrc -DVERSION='"$(VERSION)"'
-LIB_SRC  := src/main.m src/settings.m src/hooks.m src/compute.m src/shaderid.m src/passes.m src/metal.m src/notch.m src/notchrec.c src/builds.c src/diag.m
-LIB_HDR  := src/log.h src/settings.h src/hooks.h src/compute.h src/shaderid.h src/passes.h src/p2c_kinds.h src/p2c_kernels.h src/metal.h src/notch.h src/notchrec.h src/builds.h src/diag.h
-FRAMEWORKS := -framework Foundation -framework Metal -framework AppKit -framework CoreGraphics -framework QuartzCore -framework IOKit
+LIB_SRC  := src/main.m src/settings.m src/hooks.m src/compute.m src/shaderid.m src/passes.m src/metal.m src/notch.m src/notchrec.c src/builds.c src/diag.m src/pool.cpp
+LIB_HDR  := src/log.h src/settings.h src/hooks.h src/compute.h src/shaderid.h src/passes.h src/p2c_kinds.h src/p2c_kernels.h src/metal.h src/notch.h src/notchrec.h src/builds.h src/diag.h src/pool.h
+FRAMEWORKS := -framework Foundation -framework Metal -framework AppKit -framework CoreGraphics -framework QuartzCore -framework IOKit -lc++
 CONTROLLER ?= ../poe2-mac-gamepad
 SHARED := app/SteamVDF.h app/SteamVDF.m app/SharedLaunch.h app/SharedLaunch.m scripts/launch.zsh scripts/launch.c tests/test_shared_launch.m tests/test_launcher.sh tests/print_env.c tests/steam_spawn.c
 
@@ -37,8 +37,11 @@ build/test/test_notchrec: tests/test_notchrec.c src/notchrec.c src/notchrec.h | 
 build/test/test_builds: tests/test_builds.c src/builds.c src/builds.h | build/test
 	clang $(ARCH) -O2 -Wall -Wextra -Werror -Isrc -o $@ tests/test_builds.c src/builds.c
 
-build/test/test_frames: tests/test_frames.m src/diag.m src/diag.h src/passes.h src/hooks.m src/hooks.h src/log.h | build/test
+build/test/test_frames: tests/test_frames.m src/diag.m src/diag.h src/passes.h src/pool.h src/hooks.m src/hooks.h src/log.h | build/test
 	clang $(ARCH) -O2 -Wall -Wextra -Werror -fobjc-arc -Isrc -o $@ tests/test_frames.m src/hooks.m -framework AppKit -framework Metal -framework QuartzCore -framework IOKit
+
+build/test/test_pool: tests/test_pool.mm src/pool.cpp src/pool.h src/builds.c src/builds.h src/hooks.m src/hooks.h src/log.h | build/test
+	clang $(ARCH) -O2 -Wall -Wextra -Werror -Isrc -o $@ tests/test_pool.mm src/builds.c src/hooks.m -framework Foundation -framework Metal -lc++
 
 # Load-path smoke test: a hardened host with the game's bundle id must load the library and log it; a host with
 # another bundle id must be left alone.
@@ -169,12 +172,13 @@ build/test/host_relaunch: tests/host_relaunch.m | build/test
 relaunch-test: build/libpoe2boost.dylib build/test/librecorder.dylib build/test/host_relaunch tests/test_relaunch.sh
 	tests/test_relaunch.sh
 
-test: build/test/test_shared_launch build/test/test_settings build/test/test_notchrec build/test/test_builds build/test/test_frames shared-check smoke compute-test passes-test launcher-test installer-test standalone-test relaunch-test
+test: build/test/test_shared_launch build/test/test_settings build/test/test_notchrec build/test/test_builds build/test/test_frames build/test/test_pool shared-check smoke compute-test passes-test launcher-test installer-test standalone-test relaunch-test
 	build/test/test_shared_launch
 	build/test/test_settings
 	build/test/test_notchrec
 	build/test/test_builds
 	build/test/test_frames
+	MTL_DEBUG_LAYER=1 build/test/test_pool
 
 # The app (the download): the library and launcher inside; it installs them and sets Steam's launch option. It builds
 # the notch record and build list (plain C) with the app, never the library's Metal code.

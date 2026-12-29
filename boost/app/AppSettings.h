@@ -2,12 +2,13 @@
 // src/settings.h), and the app's Settings window that switches them.
 #import <AppKit/AppKit.h>
 
-// The keys, in the window's order: enabled, concurrent_compute, notch, small_passes, merge_passes.
+// The keys, in the window's order: enabled, concurrent_compute, notch, small_passes, merge_passes,
+// trim_memory.
 NSArray<NSString *> *PBSettingKeys(void);
 NSString *PBSettingsPath(void);  // <install folder>/settings.json
 // Each key: on unless the file holds the JSON value false for it (as the library reads it).
 NSDictionary<NSString *, NSNumber *> *PBSettingsRead(void);
-// Writes all five keys (missing ones on) atomically; creates the folder if needed. NO with a reason on failure.
+// Writes all six keys (missing ones on) atomically; creates the folder if needed. NO with a reason on failure.
 BOOL PBSettingsWrite(NSDictionary<NSString *, NSNumber *> *values, NSString **why);
 
 // The app's palette: a charcoal tile and boost's blue.

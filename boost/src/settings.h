@@ -2,7 +2,7 @@
 #pragma once
 #include <stdbool.h>
 
-typedef struct { bool enabled, concurrent_compute, notch, small_passes, merge_passes; } boost_settings_t;
+typedef struct { bool enabled, concurrent_compute, notch, small_passes, merge_passes, trim_memory; } boost_settings_t;
 
 // Reads the file at path. All settings default to on; a key counts only if its JSON value is a boolean.
 // A missing, unreadable or malformed file (or one that is not a JSON object) gives the defaults.
