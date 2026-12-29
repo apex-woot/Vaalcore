@@ -1,4 +1,4 @@
-"""Lists the files of the repo that git tracks or would add, and reads them as text."""
+"""Lists the repo's own files that git tracks or would add, and reads them as text."""
 
 import subprocess
 from collections.abc import Iterable
@@ -14,13 +14,16 @@ GAME_DATA = (
     "dataParser/data/",
 )
 
+# Copied from another project, whose own rules apply
+VENDORED = ("boost/",)
+
 
 class RepoError(Exception):
     """git could not list the files of the repo."""
 
 
 def repo_files(root: Path) -> list[str]:
-    """Returns the paths, relative to ``root`` and with forward slashes, of the files git tracks or would add."""
+    """Returns the paths of the repo's own files, relative to ``root`` and with forward slashes."""
     command = ["git", "-C", str(root), "ls-files", "-z", "--cached", "--others", "--exclude-standard"]
     try:
         result = subprocess.run(command, capture_output=True, check=False)  # noqa: S603 a fixed git command
@@ -31,7 +34,7 @@ def repo_files(root: Path) -> list[str]:
         msg = f"git ls-files failed in {root}: {result.stderr.decode(errors='replace').strip()}"
         raise RepoError(msg)
     names = {name for name in result.stdout.decode("utf-8").split("\0") if name}
-    return sorted(name for name in names if (root / name).is_file())
+    return sorted(name for name in names if not under(name, VENDORED) and (root / name).is_file())
 
 
 def read_text(path: Path) -> str | None:

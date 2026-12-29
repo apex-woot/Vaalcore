@@ -95,6 +95,12 @@ class DashCheckTest(unittest.TestCase):
         problems = [line.split(": ")[0] for line in output.splitlines() if line.startswith("renderer/")]
         self.assertEqual(problems, ["renderer/specs/Parser/new.test.ts:1", "renderer/specs/web/notes.txt:1"])
 
+    def test_skips_the_code_of_another_project(self) -> None:
+        with repo({"boost/README.md": f"{EM}\n", "host/boost/README.md": f"{EM}\n"}) as root:
+            _, output = run(lambda argv: dashcheck.main(argv, {}), root)
+        problems = [line.split(": ")[0] for line in output.splitlines() if "README.md" in line]
+        self.assertEqual(problems, ["host/boost/README.md:1"])
+
     def test_exits_2_when_no_file_is_utf8_text(self) -> None:
         files = {"c.png": f"\0{EM}".encode(), "notes.txt": f"caf\xe9 {EN} au lait\n".encode("cp1252")}
         with repo(files) as root:

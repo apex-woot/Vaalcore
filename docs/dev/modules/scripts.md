@@ -33,7 +33,8 @@ folder.
 
 Each one prints one line per problem, starting with the file's path, and exits with 1 when it finds a problem, 0
 when it finds none, and 2 when it cannot read what it needs or reads nothing. All but `backlogcheck.py` read the
-files that `git ls-files --cached --others --exclude-standard` lists (`repofiles.py`), and skip the game data that
+files that `git ls-files --cached --others --exclude-standard` lists (`repofiles.py`), without the code of another
+project in `boost/`, which `VENDORED` there names, so a link to a file in `boost/` fails. They skip the game data that
 `GAME_DATA` there names: the `client_strings.js`, `items.ndjson` and
 `stats.ndjson` of each language in `renderer/public/data/`, and `dataParser/output/` and `dataParser/data/`. A `*`
 in a `GAME_DATA` or `EXEMPTIONS` entry stands for one file or folder name. `--root <folder>` checks another copy of
