@@ -1,7 +1,7 @@
 <template>
   <div
     v-if="offersCraftHelp(item)"
-    class="mt-6 self-start layout-column min-h-0 bg-gray-800 text-gray-400 border-4 border-gray-900"
+    class="mt-6 self-start flex flex-col min-h-0 bg-gray-800 text-gray-400 border-4 border-gray-900"
     :style="{
       maxHeight: '80vh',
       width: `${craftHelpWidth(item, config.craftHelp)}rem`,
@@ -86,20 +86,12 @@
 <script setup lang="ts">
 import { computed, shallowRef, watch } from "vue";
 import type { ParsedItem } from "@/parser";
-import { itemIsModifiable } from "@/parser/ParsedItem";
-import { ITEM_BY_REF } from "@/assets/data";
-import { displayRounding, usePoeninja } from "@/web/background/Prices";
 import { useI18nNs } from "@/web/i18n";
 import UiItemImg from "@/web/ui/UiItemImg.vue";
 import type { PriceCheckWidget } from "../overlay/interfaces";
-import { type CraftData, loadCraftData, possibleMods } from "./mod-pool";
-import {
-  craftHelpWidth,
-  knowsSlots,
-  nextSteps,
-  offersCraftHelp,
-  openSlots,
-} from "./next-steps";
+import { type CraftData, loadCraftData } from "./mod-pool";
+import { craftHelpWidth, offersCraftHelp } from "./next-steps";
+import { blockedReason, possibleModLists, pricedSteps } from "./shown-help";
 
 const props = defineProps<{
   item: ParsedItem;
@@ -108,7 +100,6 @@ const props = defineProps<{
 }>();
 
 const { t } = useI18nNs("craft_help");
-const { cachedCurrencyByQuery, xchgRate } = usePoeninja();
 
 const data = shallowRef<CraftData | null>(null);
 const failed = shallowRef(false);
@@ -128,45 +119,9 @@ watch(
   { immediate: true },
 );
 
-const blocked = computed(() => {
-  if (!itemIsModifiable(props.item)) return ":cannot_change";
-  if (props.item.isUnidentified) return ":identify_first";
-  if (!knowsSlots(props.item)) return ":slots_unknown";
-  return null;
-});
-
-function priceOf(name: string): string | undefined {
-  // The price data is not reactive, and the exchange rate changes with it
-  if (!xchgRate.value) return undefined;
-  const price = cachedCurrencyByQuery({ ns: "ITEM", name }, 1);
-  return price && `${displayRounding(price.min)} ${price.currency}`;
-}
-
-const steps = computed(() =>
-  nextSteps(props.item).map(({ id, orbs }) => ({
-    id,
-    orbs: orbs.map(({ refName, minModLevel }) => {
-      const info = ITEM_BY_REF("ITEM", refName)?.[0];
-      return {
-        name: info?.name ?? refName,
-        icon: info?.icon ?? "",
-        minModLevel,
-        price: priceOf(refName),
-      };
-    }),
-  })),
+const blocked = computed(() => blockedReason(props.item));
+const steps = computed(() => pricedSteps(props.item));
+const modLists = computed(() =>
+  data.value ? possibleModLists(data.value, props.item) : [],
 );
-
-const modLists = computed(() => {
-  const mods = data.value && possibleMods(data.value, props.item);
-  if (!mods) return [];
-  const open = openSlots(props.item);
-  const lists = [
-    { title: ":prefix", open: open.prefix, mods: mods.prefix },
-    { title: ":suffix", open: open.suffix, mods: mods.suffix },
-  ];
-  // The next orb of a full item makes room for either kind
-  const isFull = open.prefix + open.suffix === 0;
-  return lists.filter((list) => isFull || list.open > 0);
-});
 </script>

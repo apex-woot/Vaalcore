@@ -19,7 +19,7 @@ package. `cargo test` in `host/` runs the tests.
 ## First start on a Mac
 
 Turn Vaalcore on in System Settings, Privacy & Security, Accessibility. Without it macOS drops the key presses that
-copy an item. The menu bar icon shows `!` until then, and the app works as soon as the permission is on. If the
+copy an item, and a middle click cannot be a hotkey. The menu bar icon shows `!` until then, and the app works as soon as the permission is on. If the
 Electron app is also installed, quit it first, since only one program can hold a hotkey.
 
 The app finds the log and the config of the Mac game by itself.
@@ -29,6 +29,12 @@ The app finds the log and the config of the Mac game by itself.
 "Settings..." in the menu of the icon opens all settings, also without the game.
 The page "Config file" there edits `config.json` as text, for values without a control.
 
+## Start the game with Boost
+
+On a Mac with `/Applications/PoE2 Boost (Standalone).app`, the menu of the icon also has "Start Path of Exile 2 with
+Boost", which opens that app unless the game already runs. It is a separate app that Vaalcore does not include, and it
+changes the game client, which the game's terms of use forbid.
+
 ## Start with the game
 
 Turn on "Start Vaalcore when Path of Exile 2 starts" in Settings, General. At each login the system then starts the
@@ -37,6 +43,13 @@ starts. It is a launch agent on a Mac, a `Run` value in the registry on Windows,
 Linux. On a Mac it knows only the native game. Elsewhere it looks for a window with the title "Path of Exile 2".
 
 After you move the app, open it once, so that the system gets the new place.
+
+## Ask AI
+
+The chat about an item starts the user's own `claude` or `codex` program for each question, so each user needs one of
+them installed and signed in. The app looks for it in the folders of `PATH` and in `~/.local/bin`, and on a Mac also in
+`/opt/homebrew/bin` and `/usr/local/bin`. The program can only search the web
+([ADR-0016](../docs/dev/adr/ADR-0016-ask-the-users-own-ai-program.md)).
 
 ## What it does not have
 
@@ -50,4 +63,6 @@ On Linux the overlay needs X11 or XWayland, in which the game runs too.
 
 - `src/app.rs` connects everything on one thread, and `src/overlay.rs` decides who has the input.
 - `src/page.rs` answers the page's requests without a local server, and `src/bridge.js` gives the page its socket.
-- `src/platform/` has one module per system, all with the same functions.
+- `src/assistant.rs` starts the AI program and reads its answer.
+- `src/platform/` has one module per system, all with the same functions. Only the Mac's `middle_click.rs` takes clicks from
+  the game: those with the exact keys of a hotkey, while the hotkeys are on.

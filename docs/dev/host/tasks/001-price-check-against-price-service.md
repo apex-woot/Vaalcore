@@ -20,7 +20,7 @@ league the trade site lists, except a private league: an id that ends with `(PL<
 
 1. In Settings, Price check, choose a league that
    `https://kalandra.ashoal.com/prices/index.json` lists under `leagues`.
-2. With Ctrl + D, price check a currency item, such as a Chaos Orb, a unique, and a unique
+2. With Ctrl + Y, price check a currency item, such as a Chaos Orb, a unique, and a unique
    flask, such as Olroth's Resolve
    ([section 4 of the runbook](../../runbooks/in-game-check.md#4-the-price-check-keys)).
 3. Open the league's file in a browser: the `file` next to the league's `id` in `index.json`. Find

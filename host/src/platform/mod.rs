@@ -23,3 +23,20 @@ pub enum Front {
     Own,
     Other,
 }
+
+/// Only a Mac takes middle clicks from the game. `keys::parse_hotkey` accepts none on the other systems.
+#[cfg(not(target_os = "macos"))]
+pub struct MiddleClick;
+
+#[cfg(not(target_os = "macos"))]
+impl MiddleClick {
+    pub const IS_SUPPORTED: bool = false;
+
+    pub fn new(_on_press: impl Fn(crate::keys::Mods) + Send + Sync + 'static) -> Self {
+        MiddleClick
+    }
+
+    pub fn take(&self, wanted: &[crate::keys::Mods]) -> bool {
+        wanted.is_empty()
+    }
+}

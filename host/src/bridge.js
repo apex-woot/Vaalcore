@@ -20,7 +20,9 @@
   window.fetch = async (input, init) =>
     pageFetch(
       input,
-      init?.body instanceof Blob ? { ...init, body: await init.body.arrayBuffer() } : init,
+      init?.body instanceof Blob
+        ? { ...init, body: await init.body.arrayBuffer() }
+        : init,
     );
 
   let view = null;
@@ -46,27 +48,30 @@
     },
   });
 
-  // Keys that the page gets while the overlay is open: the overlay key also closes it, as it opened it
+  // Keys and clicks that the page gets while the overlay is open: the overlay key also closes it, as it opened it
   let overlayKey = "";
   const hotkeyOf = (event) => {
     const names = [
       event.ctrlKey && "Ctrl",
       event.shiftKey && "Shift",
       event.altKey && "Alt",
-      event.code.replace(/^(Key|Digit)/, ""),
+      event.code?.replace(/^(Key|Digit)/, "") ??
+        (event.button === 1 ? "MiddleClick" : "OtherClick"),
     ];
     return names.filter(Boolean).join(" + ");
   };
-  window.addEventListener(
-    "keydown",
-    (event) => {
-      if (!["Escape", "Ctrl + W", overlayKey].includes(hotkeyOf(event))) return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      if (!event.repeat) post({ kind: "close" });
-    },
-    { capture: true },
-  );
+  // With Shift + Space as the overlay key, a capital letter and a space must not close the chat
+  const isTyping = ({ key, ctrlKey, altKey, target }) =>
+    key?.length === 1 && !ctrlKey && !altKey && target.selectionStart != null;
+  const closeOnKey = (event) => {
+    if (isTyping(event)) return;
+    if (!["Escape", "Ctrl + W", overlayKey].includes(hotkeyOf(event))) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (!event.repeat) post({ kind: "close" });
+  };
+  window.addEventListener("keydown", closeOnKey, { capture: true });
+  window.addEventListener("mousedown", closeOnKey, { capture: true });
 
   window.vaalcoreHost = {
     setOverlayKey: (key) => {
@@ -74,6 +79,7 @@
     },
     opened: () => socket?.onopen?.({ type: "open" }),
     receive: (event) => socket?.onmessage?.({ data: JSON.stringify(event) }),
-    browserEvent: (name, detail) => view?.dispatchEvent(Object.assign(new Event(name), detail)),
+    browserEvent: (name, detail) =>
+      view?.dispatchEvent(Object.assign(new Event(name), detail)),
   };
 })();

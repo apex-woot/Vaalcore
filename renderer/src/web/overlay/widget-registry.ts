@@ -14,6 +14,7 @@ import WidgetNotepad from "../notepad/WidgetNotepad.vue";
 import WidgetLibrary from "../library/WidgetLibrary.vue";
 import WidgetStashPrices from "../stash-prices/WidgetStashPrices.vue";
 import WidgetBuildGuide from "../build-guide/WidgetBuildGuide.vue";
+import WidgetAskAi from "../ask-ai/WidgetAskAi.vue";
 
 export const registry = {
   widgets: [] as WidgetComponent[],
@@ -42,3 +43,4 @@ registerWidget(WidgetNotepad);
 registerWidget(WidgetLibrary);
 registerWidget(WidgetStashPrices);
 registerWidget(WidgetBuildGuide);
+registerWidget(WidgetAskAi);

@@ -24,7 +24,7 @@
           <span
             v-if="entry.hotkey && config.enableHotkeys"
             :class="$style.hotkey"
-            >{{ entry.hotkey }}</span
+            >{{ hotkeyText(entry.hotkey, t) }}</span
           >
         </button>
       </div>
@@ -127,6 +127,7 @@ import { injectWidgetManager } from "@/web/overlay/injections";
 import { useI18n } from "vue-i18n";
 import { MainProcess } from "@/web/background/IPC";
 import { pushHostConfig } from "@/web/Config";
+import { hotkeyText } from "@/web/settings/hotkey-names";
 import { newWidgetEntries } from "./widget.js";
 import { entrySearchText } from "./presets.js";
 

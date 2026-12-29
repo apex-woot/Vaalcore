@@ -4,6 +4,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app;
+mod assistant;
 mod autostart;
 mod client_log;
 mod files;
@@ -62,6 +63,12 @@ fn main() {
             Event::UserEvent(event) => {
                 if let Some(app) = &mut app {
                     app.handle(event);
+                }
+            }
+            // Also when the system ends the program
+            Event::LoopDestroyed => {
+                if let Some(app) = &app {
+                    app.end();
                 }
             }
             _ => {}

@@ -9,6 +9,7 @@ const UNREGISTERED_HINTS: Record<HotkeyFailure, string> = {
   "unknown-key": "settings.hotkey_unknown_key",
   "game-key": "settings.hotkey_game_key",
   "taken": "settings.hotkey_taken",
+  "no-permission": "settings.hotkey_no_permission",
 };
 
 /** Returns each hotkey that more than one action of the config uses. */

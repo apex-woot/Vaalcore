@@ -11,7 +11,7 @@ Drag the title bar to move the window together with the panels under it. It stay
 back into view when the size or the scale of the screen changes.
 
 The menu on the left lists the pages in this order: Hotkeys, Chat, General, Price check with Estimated value, Price
-overlay with Stash prices, Expedition prices and Ritual prices under it, Map check, Item info, Leveling, Help, Debug and About. The **Quit** button under the menu closes Kalandra.
+overlay with Stash prices, Expedition prices and Ritual prices under it, Map check, Item info, Ask AI (only in Vaalcore), Leveling, Help, Debug and About. The **Quit** button under the menu closes Kalandra.
 
 A bar under the window scrolls the names of Awakened PoE Trade's patrons, as thanks to the project that Kalandra is
 built on. Move the mouse over the bar to see all the names at once.
@@ -23,12 +23,17 @@ To set a hotkey, click its field and press the keys. Press Backspace in a hotkey
 marked with `*` because it is required, and it cannot be cleared. A cleared hotkey shows "Not Set". A hotkey field
 does not accept a key combination that contains `F12`, which Windows reserves for debuggers.
 
+In Vaalcore on a Mac, a hotkey can also be a middle click with `Ctrl`, `Shift` or `Alt`: hold the key and click with
+the middle mouse button on the field. The game does not get that click. It still gets a middle click without these
+keys, since the game has a skill on it.
+
 | Label | Default | What it does |
 | --- | --- | --- |
-| **Price check**: **Auto-hide Mode** | `Ctrl + D` | Opens the price check window for the item under the cursor. The window closes when you move the mouse away: [Price check](/price-check#start-a-price-check) explains how to keep it open. The hotkey is `Ctrl` or `Alt` plus one key. |
-| **Price check**: **Open without auto-hide** | `Ctrl + Alt + D` | Opens the price check window and keeps it open until you close it. |
+| **Price check**: **Auto-hide Mode** | `Ctrl + Y`, in Vaalcore on a Mac `Ctrl` + middle click | Opens the price check window for the item under the cursor. The window closes when you move the mouse away: [Price check](/price-check#start-a-price-check) explains how to keep it open. The hotkey is `Ctrl` or `Alt` plus one key or a middle click. |
+| **Price check**: **Open without auto-hide** | `Ctrl + Shift + Y`, in Vaalcore on a Mac `Ctrl + Shift` + middle click | Opens the price check window and keeps it open until you close it. |
 | **Overlay** | `Shift + Space` | Switches between the game and the overlay with its widgets. `Escape` also returns to the game. |
 | **Map check / Item info** | Not Set | Opens Map check for a Waystone that is not unique and for the other items that [Map check](/map-check) lists, and Item info for any other item. |
+| **Ask AI** | `Ctrl + Alt + Y`, on a Mac `Ctrl + Alt` + middle click | Only in Vaalcore. Opens a chat about the item under the cursor: [Ask AI](/widgets#ask-ai). |
 | **Enable binding controller buttons** | Off | Adds a controller field beside each hotkey in the settings, and lets you use the overlay with a controller: see [Controller buttons](#controller-buttons). |
 | **Stash tab scrolling** | Ctrl + MouseWheel | While you hold `Ctrl` and the cursor is not over the stash grid, Kalandra presses the Right or Left arrow key for each step of the mouse wheel, which switches stash tabs. Turn off **Mousewheel Zoom** in the game's options (Options, UI) to use it. **Disabled** turns off Kalandra's stash tab scrolling. |
 
@@ -40,6 +45,9 @@ Kalandra cannot register it. In each case Kalandra writes an error to the [Debug
 window shows the key in red with a red outline, in each field that has it on any page, with a tooltip that says why.
 A key that two actions share is marked as soon as you set it. The other keys are marked after **Save**, and a key
 that another program uses only after the game window has been active, since Kalandra registers hotkeys only then.
+
+The defaults are only for a new config: an update never changes a hotkey that you have. The game uses neither `Y` nor
+these middle clicks with its default controls.
 
 More hotkeys are set on the Chat and Item info pages and in the settings of the Stash search, Stopwatch and Library
 widgets.
@@ -155,6 +163,11 @@ This page sets which map mods Map check marks with a warning, danger or good ico
 
 This page sets the hotkeys that open the item on the wiki, PoEDB or Craft of Exile, find it in the stash, and search
 for items with the same price. [Item info](/item-info#settings) documents this page.
+
+## Ask AI
+
+Only Vaalcore has this page. **Who answers** chooses Claude or ChatGPT for the chat about an item. The page also says
+which program each one needs and what it sends. [Ask AI](/widgets#ask-ai) documents the chat.
 
 ## Leveling
 

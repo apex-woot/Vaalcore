@@ -2,7 +2,8 @@
   <input
     @keyup="handleKeyup"
     @keydown.prevent
-    :placeholder="modelValue || t('settings.no_key')"
+    @mousedown.middle="handleMiddleClick"
+    :placeholder="modelValue ? hotkeyText(modelValue, t) : t('settings.no_key')"
     :title="hint && t(hint)"
     :class="{
       'placeholder-red-400': !modelValue || hint,
@@ -17,6 +18,7 @@ import { computed, defineComponent, PropType } from "vue";
 import { useI18n } from "vue-i18n";
 import { KeyToCode, hotkeyToString } from "@ipc/KeyToCode";
 import { hotkeyHint } from "./hotkey-conflicts";
+import { MIDDLE_CLICK, hasMiddleClick, hotkeyText } from "./hotkey-names";
 
 export default defineComponent({
   emits: ["update:modelValue"],
@@ -43,6 +45,7 @@ export default defineComponent({
 
     return {
       t,
+      hotkeyText,
       hint: computed(() => hotkeyHint(props.modelValue, props.shortcut)),
       handleKeyup(e: KeyboardEvent) {
         e.preventDefault();
@@ -70,6 +73,20 @@ export default defineComponent({
           if (code.includes("F12")) return;
           if (props.noModKeys && code.includes("+")) return;
           ctx.emit("update:modelValue", code);
+        }
+      },
+      handleMiddleClick(e: MouseEvent) {
+        if (!hasMiddleClick()) return;
+        e.preventDefault();
+        const { ctrlKey, shiftKey, altKey } = e;
+        if (props.noModKeys) {
+          ctx.emit("update:modelValue", MIDDLE_CLICK);
+        } else if (ctrlKey || shiftKey || altKey) {
+          // The game uses a click without these keys
+          ctx.emit(
+            "update:modelValue",
+            hotkeyToString([MIDDLE_CLICK], ctrlKey, shiftKey, altKey),
+          );
         }
       },
     };

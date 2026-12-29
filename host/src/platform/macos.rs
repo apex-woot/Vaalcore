@@ -1,6 +1,7 @@
 mod access;
 mod input;
 mod login;
+mod middle_click;
 
 use std::ptr::NonNull;
 use std::time::{Duration, Instant};
@@ -28,6 +29,7 @@ use crate::messages::Rect;
 pub use access::*;
 pub use input::*;
 pub use login::*;
+pub use middle_click::*;
 
 const GAME_BUNDLE: &str = "com.GGG.PathOfExile2";
 

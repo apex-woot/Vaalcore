@@ -138,6 +138,7 @@ import SettingsGeneral from "./general.vue";
 import SettingsAbout from "./about.vue";
 import SettingsPricecheck from "../price-check/settings-price-check.vue";
 import SettingsItemcheck from "../item-check/settings-item-check.vue";
+import SettingsAskAi from "../ask-ai/settings-ask-ai.vue";
 import SettingsHelp from "./help.vue";
 import SettingsDebug from "./debug.vue";
 import SettingsConfigFile from "./config-file.vue";
@@ -164,6 +165,7 @@ const PAGES: Record<SettingsPage, Component> = {
   "price-check": SettingsPricecheck,
   "maps": SettingsMaps,
   "item-check": SettingsItemcheck,
+  "ask-ai": SettingsAskAi,
   "leveling": SettingsLeveling,
   "help": SettingsHelp,
   "debug": SettingsDebug,

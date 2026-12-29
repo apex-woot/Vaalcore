@@ -6,6 +6,7 @@ import type * as widget from "./overlay/widgets";
 import type { StashSearchWidget } from "./stash-search/widget";
 import { entrySearchText } from "./stash-search/presets";
 import type { ItemCheckWidget } from "./item-check/widget";
+import { type AskAiWidget, canAskAi } from "./ask-ai/widget";
 import type { LibraryWidget } from "./library/widget";
 import { READ_SCREEN_TARGET } from "@ipc/screen-reading";
 import { overlayPrices } from "./screen-reading/price-overlay";
@@ -97,6 +98,14 @@ export function hotkeyActions(config: Config): HotkeyActions {
     target: "item-check",
     focusOverlay: true,
   });
+  const askAi = widgetOfType<AskAiWidget | undefined>(config, "ask-ai");
+  if (askAi && canAskAi()) {
+    add(askAi.hotkey, "ask-ai", {
+      type: "copy-item",
+      target: "ask-ai",
+      focusOverlay: true,
+    });
+  }
   const library = widgetOfType<LibraryWidget>(config, "library");
   add(
     library.logItemKey,

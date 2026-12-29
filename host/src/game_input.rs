@@ -71,7 +71,12 @@ fn press(keys: &[Key]) {
 }
 
 pub fn release(keys: &[Key]) {
-    for (index, key) in keys.iter().enumerate().rev() {
+    release_after(0, keys);
+}
+
+/// Releases the keys after the first `kept`, which stay down.
+fn release_after(kept: usize, keys: &[Key]) {
+    for (index, key) in keys.iter().enumerate().skip(kept).rev() {
         platform::send_key(*key, false, &keys[..index]);
     }
 }
@@ -86,6 +91,19 @@ fn tap(key: Key, held: &[Key]) {
 /// Presses one key without modifiers.
 pub fn tap_key(key: Key) {
     tap(key, &[]);
+}
+
+/// Returns the keys to press for a copy, and how many at their start the user holds, so they must stay down.
+fn copy_keys(show_mods: Mods, held: &[Key]) -> (Vec<Key>, usize) {
+    let keys = show_mods.with_ctrl().keys();
+    let (mut keys, others): (Vec<_>, Vec<_>) = keys.into_iter().partition(|key| held.contains(key));
+    if !cfg!(target_os = "macos") {
+        // A Mac needs these pressed again for the mods to show
+        keys.clear();
+    }
+    let kept = keys.len();
+    keys.extend(others);
+    (keys, kept)
 }
 
 /// How to copy an item, from the config and the hotkey.
@@ -107,18 +125,22 @@ pub fn copy_item(options: &CopyOptions) -> Result<Option<String>, arboard::Error
     if needs_marker {
         write_clipboard("Vaalcore waits for the game")?;
     }
-    let mut keys = options.show_mods.with_ctrl().keys();
-    if !cfg!(target_os = "macos") {
-        // A key that the user holds must stay down. A Mac needs it pressed again for the mods to show.
-        let held = options.held.keys();
-        keys.retain(|key| !held.contains(key));
+    let mut held = options.held.keys();
+    if cfg!(target_os = "macos") {
+        // The user can let go while the copy waits. A key pressed after that would stay down.
+        let down = platform::mods().keys();
+        held.retain(|key| down.contains(key));
     }
+    let (keys, kept) = copy_keys(options.show_mods, &held);
     press(&keys);
     platform::send_key(Key::C, true, &keys);
     platform::send_key(Key::C, false, &keys);
     // The game drops key releases sent right after the copy key
     sleep(Duration::from_millis(10));
-    release(&keys);
+    // Without a release of the keys that the user holds, macOS still has them in the next click
+    let down = platform::mods().keys();
+    let stays_down = keys[..kept].iter().all(|key| down.contains(key));
+    release_after(if stays_down { kept } else { 0 }, &keys);
 
     let start = Instant::now();
     if needs_marker {
@@ -184,6 +206,21 @@ pub fn search_stash(text: &str) -> Result<(), arboard::Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn leaves_the_keys_that_the_user_holds_down() {
+        let copy = |held| copy_keys(Mods::ALT, held);
+        assert_eq!(copy(&[]), (vec![Key::Ctrl, Key::Alt], 0));
+        let (ctrl, alt) = (copy(&[Key::Ctrl]), copy(&[Key::Alt]));
+        if cfg!(target_os = "macos") {
+            // The key that stays down comes first, so the release of the other one still names it
+            assert_eq!(ctrl, (vec![Key::Ctrl, Key::Alt], 1));
+            assert_eq!(alt, (vec![Key::Alt, Key::Ctrl], 1));
+        } else {
+            assert_eq!(ctrl, (vec![Key::Alt], 0));
+            assert_eq!(alt, (vec![Key::Ctrl], 0));
+        }
+    }
 
     #[test]
     fn knows_item_text() {

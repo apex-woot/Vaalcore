@@ -21,6 +21,8 @@ const EXPRESSION_KEYS = [
 
 // Key prefixes that src/ completes at run time, as in t(`tips.tip_${n}`)
 const COMPUTED_PREFIXES = [
+  "ask_ai.error_",
+  "ask_ai.setup_",
   "controller.button_",
   "craft_help.step_",
   "filters.tag_",

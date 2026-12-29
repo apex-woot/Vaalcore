@@ -1,7 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { isSubPage, menuPages } from "@/web/settings/menu";
 
 describe("the pages the Settings window menu lists", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it("lists every page in its groups for the whole window", () => {
     expect(menuPages()).toEqual([
       ["hotkeys", "chat"],
@@ -12,6 +16,12 @@ describe("the pages the Settings window menu lists", () => {
       ["leveling"],
       ["help", "config-file", "debug", "about"],
     ]);
+  });
+
+  it("lists the Ask AI page only in the program that can start an AI program", () => {
+    vi.stubGlobal("vaalcoreHost", {});
+
+    expect(menuPages()).toContainEqual(["maps", "item-check", "ask-ai"]);
   });
 
   it("lists only the pages of a widget that has its own settings", () => {

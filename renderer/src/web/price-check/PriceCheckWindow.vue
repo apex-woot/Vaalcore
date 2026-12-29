@@ -61,6 +61,13 @@
         </ui-popover>
         <i v-else-if="xchgRateLoading()" class="fas fa-dna fa-spin px-2" />
         <div v-else class="w-8" />
+        <button
+          v-if="canAskAi && item?.isOk() && !isBrowserShown"
+          :aria-expanded="isChatOpen"
+          @click="toggleChat"
+        >
+          <i class="fas fa-comment-dots" /> {{ t("ask_ai.name") }}
+        </button>
       </AppTitleBar>
       <div class="layout-column min-h-0 bg-gray-800 rounded-b">
         <background-info />
@@ -91,6 +98,7 @@
           />
           <checked-item
             v-if="isLeagueSelected"
+            ref="checkedItem"
             :item="item.value"
             :advanced-check="advancedCheck"
           />
@@ -109,7 +117,8 @@
       ref="browser"
       class="pointer-events-auto flex-1"
     />
-    <div v-else class="layout-column flex-1 min-w-0">
+    <!-- The browser only hides it, since the chat keeps its messages -->
+    <div v-show="!isBrowserShown" class="layout-column flex-1 min-w-0">
       <div
         class="flex"
         :class="{
@@ -117,6 +126,23 @@
           'flex-row-reverse': clickPosition === 'inventory',
         }"
       >
+        <ask-ai
+          v-if="canAskAi && item?.isOk()"
+          v-show="isChatOpen"
+          ref="chat"
+          class="mt-6 self-start pointer-events-auto"
+          :class="clickPosition === 'stash' ? 'rounded-r-lg' : 'rounded-l-lg'"
+          :style="{ translate }"
+          :item="item.value"
+          :questions="[
+            t('ask_ai.is_price_right'),
+            t('ask_ai.list_for'),
+            t('ask_ai.how_to_craft'),
+          ]"
+          :more-data="shownPrices"
+          :is-open="isChatOpen && config.wmWants === 'show'"
+          @close="isChatOpen = false"
+        />
         <craft-help
           v-if="item?.isOk()"
           class="pointer-events-auto"
@@ -154,6 +180,7 @@ import { Result, ok } from "neverthrow";
 import { useI18n } from "vue-i18n";
 import UiErrorBox from "@/web/ui/UiErrorBox.vue";
 import UiPopover from "@/web/ui/Popover.vue";
+import { hotkeyText, itemHotkeys } from "@/web/settings/hotkey-names";
 import CheckedItem from "./CheckedItem.vue";
 import BackgroundInfo from "./BackgroundInfo.vue";
 import BuiltInBrowser from "./built-in-browser/BuiltInBrowser.vue";
@@ -162,6 +189,9 @@ import { usePoeninja } from "../background/Prices";
 import { useLeagues } from "@/web/background/Leagues";
 import { AppConfig } from "@/web/Config";
 import { parseClipboard, ParsedItem } from "@/parser";
+import AskAi from "@/web/ask-ai/AskAi.vue";
+import type { DataPart } from "@/web/ask-ai/prompt";
+import { ASK_AI_REM, canAskAi } from "@/web/ask-ai/widget";
 import CraftHelp from "@/web/craft-help/CraftHelp.vue";
 import { craftHelpWidth } from "@/web/craft-help/next-steps";
 import RelatedItems from "./related-items/RelatedItems.vue";
@@ -180,19 +210,14 @@ import {
   withinReach,
 } from "@/web/ui/drag-title-bar";
 import ReloadTradeData from "./fallback/ReloadTradeData.vue";
-
-type ParseError = {
-  name: string;
-  message: string;
-  rawText: ParsedItem["rawText"];
-  format?: string[];
-};
+import { type ParseError, toParseError } from "./parse-error";
 
 export default defineComponent({
   widget: {
     type: "price-check",
     instances: "single",
     initInstance: (): PriceCheckWidget => {
+      const hotkeys = itemHotkeys();
       return {
         wmId: 0,
         wmType: "price-check",
@@ -207,9 +232,9 @@ export default defineComponent({
         lockedInitialSearch: true,
         activateStockFilter: false,
         builtinBrowser: false,
-        hotkey: "D",
+        hotkey: hotkeys.key,
         hotkeyHold: "Ctrl",
-        hotkeyLocked: "Ctrl + Alt + D",
+        hotkeyLocked: hotkeys.locked,
         showSeller: false,
         searchStatRange: 10,
         showCursor: true,
@@ -229,6 +254,7 @@ export default defineComponent({
   } satisfies WidgetSpec,
   components: {
     AppTitleBar,
+    AskAi,
     CheckedItem,
     UnidentifiedResolver,
     BackgroundInfo,
@@ -274,6 +300,11 @@ export default defineComponent({
     }); // Nothing waits for the flags to change
 
     const item = ref<null | Result<ParsedItem, ParseError>>(null);
+    const isChatOpen = shallowRef(false);
+    const chat = shallowRef<InstanceType<typeof AskAi> | null>(null);
+    const checkedItem = shallowRef<InstanceType<typeof CheckedItem> | null>(
+      null,
+    );
     const advancedCheck = shallowRef(false);
     const checkPosition = shallowRef({ x: 1, y: 1 });
     const { area, offset, placeFor, trackArea } = useWindowArea(
@@ -283,7 +314,8 @@ export default defineComponent({
       advancedCheck,
       () =>
         item.value?.isOk()
-          ? craftHelpWidth(item.value.value, props.config.craftHelp)
+          ? craftHelpWidth(item.value.value, props.config.craftHelp) +
+            (isChatOpen.value ? ASK_AI_REM : 0)
           : 0,
     );
 
@@ -309,26 +341,9 @@ export default defineComponent({
     });
 
     function handleItemPaste(e: { clipboard: string; item: ParsedItem }) {
-      const newItem = (
-        e.item ? ok(e.item) : parseClipboard(e.clipboard)
-      ).mapErr((err) => {
-        if (err.startsWith("item.wrong_language")) {
-          const [errName, gameLang, eeLang] = err.split("|");
-          return {
-            name: `${errName}`,
-            message: `${errName}_help`,
-            rawText: e.clipboard,
-            format: [gameLang, eeLang],
-          };
-        }
-
-        return {
-          name: `${err}`,
-          message: `${err}_help`,
-          rawText: e.clipboard,
-        };
-      });
-      return newItem;
+      return (e.item ? ok(e.item) : parseClipboard(e.clipboard)).mapErr((err) =>
+        toParseError(err, e.clipboard),
+      );
     }
 
     function handleIdentification(identified: ParsedItem) {
@@ -356,7 +371,7 @@ export default defineComponent({
     const isBrowserShown = computed(() =>
       props.config.wmFlags.includes("has-browser"),
     );
-    const overlayKey = computed(() => AppConfig().overlayKey);
+    const overlayKey = computed(() => hotkeyText(AppConfig().overlayKey, t));
     const showCheckPos = computed(
       () => wm.active.value && props.config.showCursor,
     );
@@ -396,6 +411,16 @@ export default defineComponent({
       if (!settings) return;
       wm.setFlag(settings.wmId, `settings::widget=${props.config.wmId}`, true);
       wm.show(settings.wmId);
+    }
+
+    function toggleChat() {
+      isChatOpen.value = !isChatOpen.value;
+      if (isChatOpen.value) void chat.value?.focus(); // Nothing waits for the focus
+    }
+
+    function shownPrices(): DataPart[] {
+      const search = checkedItem.value?.shownSearch();
+      return [["Trade search in the price check window", search]];
     }
 
     const priceWindow = shallowRef<HTMLElement | null>(null);
@@ -446,6 +471,12 @@ export default defineComponent({
       showCheckPos,
       checkPosition,
       item,
+      canAskAi: canAskAi(),
+      isChatOpen,
+      toggleChat,
+      chat,
+      checkedItem,
+      shownPrices,
       advancedCheck,
       handleIdentification,
       overlayKey,

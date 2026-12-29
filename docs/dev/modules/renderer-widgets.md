@@ -74,8 +74,10 @@ https://davidcristian.github.io/Kalandra/ (each link opens the page's source).
 | `notepad` | `notepad/WidgetNotepad.vue` | `NotepadWidget` (`overlay/widgets.ts`) | multi | [`/extra-widgets`](../../extra-widgets.md) |
 | `library` | `library/WidgetLibrary.vue` | `LibraryWidget` (`library/widget.ts`) | single | [`/item-data`](../../item-data.md) |
 | `stash-prices` | `stash-prices/WidgetStashPrices.vue` | `StashPricesWidget` (`stash-prices/widget.ts`) | single | [`/stash-prices`](../../stash-prices.md) |
+| `build-guide` | `build-guide/WidgetBuildGuide.vue` | `BuildGuideWidget` (`build-guide/widget.ts`) | single | [`/widgets`](../../widgets.md#build-guide) |
+| `ask-ai` | `ask-ai/WidgetAskAi.vue` | `AskAiWidget` (`ask-ai/widget.ts`) | single | [`/widgets`](../../widgets.md#ask-ai) |
 
-The menu, price check, item check, library and stash prices start with `menu::skip`. In the copy that the settings
+The menu, price check, item check, library, stash prices and AI chat start with `menu::skip`. In the copy that the settings
 window edits, two widgets get the flag from a setting when the window opens and when the setting changes: the XP
 tracker has it while "Allow reading of Client.txt file" is off, and the library unless both "Enable experimental
 features" and "Item Data Collection" are on (`enableWidget` and `disableWidget` in `settings/utils.ts`). Adding the
@@ -83,6 +85,16 @@ flag also hides the widget. The Stash prices page removes the flag when "Enable 
 and adds it when it or the estimated value is unchecked. The price check is in
 [renderer-price-check.md](renderer-price-check.md), and the stash prices widget in
 [renderer-stash-prices.md](renderer-stash-prices.md).
+
+### The AI chat
+
+`ask-ai/AskAi.vue` is the chat of the `ask-ai` widget and of the price check window. `prompt.ts` builds the text for
+the AI program, `chat.ts` holds the conversation and drops a late answer, `answer-text.ts` splits an answer into
+paragraphs and lists, so the page never renders it as HTML, and `assistant.ts` sends the question to `/assistant` of
+`host/`, and a `DELETE` to `/assistant/ID` when the user clears the chat or closes the window. `host/` runs one
+question at a time. `canAskAi()` is false in the Electron app, which then shows no button, hotkey or settings page
+([ADR-0016](../adr/ADR-0016-ask-the-users-own-ai-program.md)). `specs/web/ask-ai/` tests these files, and
+`specs/web/host-bridge.test.ts` that the overlay key does not close the chat while the user types.
 
 ### Stash search presets
 
@@ -111,10 +123,10 @@ does not move. The item check has no title, since it opens beside the item.
 
 1. Write the component in its own folder under `renderer/src/web/`, with a static
    `widget: { ... } satisfies WidgetSpec` in its component options, as every registered widget has. Eight put it
-   in `defineComponent`; four put it in a plain `export default` next to `<script setup>`, as
+   in `defineComponent`; six put it in a plain `export default` next to `<script setup>`, as
    `WidgetImageStrip.vue` does. The `type` becomes the `wmType` in every user's saved config, and only an upgrade
    step can change it later.
-2. Write its config type as an interface that extends `Widget`. It goes in `overlay/widgets.ts` or, as for six
+2. Write its config type as an interface that extends `Widget`. It goes in `overlay/widgets.ts` or, as for eight
    widgets, in a `widget.ts` in the widget's own folder. A single widget sets every field in
    `initInstance()`. A multi widget sets its fields in `setup` when `wmFlags[0]` is `uninitialized`, as
    `WidgetTimer.vue` does, because `create()` adds a bare `Widget` with only that flag.
@@ -199,6 +211,7 @@ widget of, and
 `disableWidget` and `enableWidget`, which add `menu::skip` once and remove every copy),
 `specs/web/settings/hotkey-conflicts.test.ts` (`settings/hotkey-conflicts.ts`, the hotkeys that two actions
 share in the edited config, and the hint of a field for them and for each reason main gives),
+`specs/web/settings/hotkey-input.client.test.ts` (a middle click in a hotkey field),
 `specs/web/settings/hotkeys-page.test.ts` (the Hotkeys page, whose one row for the item check key has the
 translated names of Map check and Item info joined by " / ", in English and German), `specs/web/stash-search.test.ts` (`stash-search/widget.ts` and `presets.ts`: the search of a
 new Stash search widget and of each preset in English, German and Korean, an edited entry, the hotkey of a preset,

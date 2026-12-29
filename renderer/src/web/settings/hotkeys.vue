@@ -2,6 +2,9 @@
   <div class="p-2">
     <div class="mb-2 bg-gray-700 rounded px-2 py-1 leading-none">
       <i class="fas fa-info-circle"></i> {{ t("settings.clear_hotkey") }}
+      <div v-if="hasMiddleClick()" class="mt-1">
+        {{ t("settings.middle_click_hotkey") }}
+      </div>
     </div>
     <div :class="hasController ? 'max-w-[37.5rem]' : 'max-w-md'">
       <ui-checkbox class="mb-1" v-model="controllerEnabled">{{
@@ -45,6 +48,8 @@ import {
 } from "./utils";
 import { PriceCheckWidget } from "@/web/overlay/interfaces";
 import { ItemCheckWidget } from "../item-check/widget.js";
+import { type AskAiWidget, canAskAi } from "../ask-ai/widget";
+import { hasMiddleClick } from "./hotkey-names";
 
 import { bindingModel, type BindingSlot } from "../controller/bindings";
 import { useControllerFields } from "../controller/controller-fields";
@@ -97,6 +102,18 @@ const hotkeys = computed<HotkeySchema[]>(() => {
       config: _configModelValue(itemCheckWidget, "hotkey"),
       buttons: buttonsOf("item-check"),
     },
+    ...(canAskAi()
+      ? [
+          {
+            translationKey: "ask_ai.name",
+            config: _configModelValue(
+              requireWidget<AskAiWidget>("ask-ai", props.config),
+              "hotkey",
+            ),
+            buttons: buttonsOf("ask-ai"),
+          },
+        ]
+      : []),
   ];
 });
 

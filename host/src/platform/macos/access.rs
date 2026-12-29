@@ -77,5 +77,32 @@ pub const PERMISSION_PAGE: &str =
 
 /// Opens a web address or a folder in the program that the user has for it.
 pub fn open(target: &str) {
-    let _ = Command::new("/usr/bin/open").arg(target).spawn(); // nothing opens, which the user sees
+    let child = Command::new("/usr/bin/open").arg(target).spawn(); // if it fails, the user sees that nothing opens
+    std::thread::spawn(move || child.map(|mut child| child.wait())); // or it stays as a zombie
+}
+
+#[cfg(test)]
+mod tests {
+    use std::process::Command;
+    use std::time::Duration;
+
+    fn has_zombie() -> bool {
+        let list = Command::new("/bin/ps").args(["-axo", "ppid=,stat="]).output().unwrap();
+        let parent = std::process::id().to_string();
+        String::from_utf8_lossy(&list.stdout).lines().any(|line| {
+            let mut columns = line.split_whitespace();
+            columns.next() == Some(&parent) && columns.next().unwrap().starts_with('Z')
+        })
+    }
+
+    #[test]
+    fn leaves_no_zombie() {
+        super::open("/no/such/folder"); // opens nothing
+        std::thread::sleep(Duration::from_secs(1));
+        // Another test can have one for a moment
+        assert!((0..20).any(|_| {
+            std::thread::sleep(Duration::from_millis(50));
+            !has_zombie()
+        }));
+    }
 }

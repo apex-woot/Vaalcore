@@ -4,6 +4,7 @@
       <button
         v-for="(tab, index) in tabs"
         :key="tab.value"
+        :disabled="disabled"
         @click="updateTab(tab.value)"
         class="px-2 py-1 text-gray-400 leading-none"
         :class="{
@@ -34,6 +35,9 @@ export default defineComponent({
     tabs: {
       type: Array as PropType<Array<{ value: string; label: string }>>,
       required: true,
+    },
+    disabled: {
+      type: Boolean,
     },
   },
   emits: ["update:modelValue"],

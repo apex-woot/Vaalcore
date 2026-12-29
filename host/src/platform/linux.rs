@@ -49,7 +49,8 @@ pub fn clock() -> String {
 
 /// Opens a web address or a folder in the program that the user has for it.
 pub fn open(target: &str) {
-    let _ = Command::new("xdg-open").arg(target).spawn(); // nothing opens, which the user sees
+    let child = Command::new("xdg-open").arg(target).spawn(); // if it fails, the user sees that nothing opens
+    std::thread::spawn(move || child.map(|mut child| child.wait())); // or it stays as a zombie
 }
 
 type XResult<T> = Result<T, Box<dyn std::error::Error>>;

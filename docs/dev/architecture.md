@@ -102,7 +102,7 @@ client left after another one disconnects. [modules/ipc.md](modules/ipc.md) list
 
 ## A price check, from hotkey to price
 
-1. The player points at an item in the game and presses the price check hotkey, `Ctrl + D` by default (`hotkeyHold`
+1. The player points at an item in the game and presses the price check hotkey, `Ctrl + Y` by default (`hotkeyHold`
    plus `hotkey` in the price check widget's config). `Shortcuts` in `main/src/shortcuts/Shortcuts.ts` registers every
    hotkey with Electron's `globalShortcut` while the game window is active.
 2. main starts `HostClipboard.readItemText()` and presses the game's copy keys through `uiohook-napi`: `Ctrl + C`
@@ -116,7 +116,7 @@ client left after another one disconnects. [modules/ipc.md](modules/ipc.md) list
    target `price-check`. The other item hotkeys (item info, wiki, poedb and the rest) follow steps 1 to 4 with
    their own target.
 5. `PriceCheckWindow.vue` shows the price check window. For the plain hotkey, as opposed to the locked one
-   (`Ctrl + Alt + D`), the overlay window sends `OVERLAY->MAIN::track-area`, so that `WidgetAreaTracker` in main
+   (`Ctrl + Shift + Y`), the overlay window sends `OVERLAY->MAIN::track-area`, so that `WidgetAreaTracker` in main
    closes the window when the cursor moves away from where the key was pressed. It calls `parseClipboard()` from
    `renderer/src/parser/`, which matches the text through `CLIENT_STRINGS` and the stat matchers in `stats.ndjson`
    and returns a `ParsedItem` or an error.

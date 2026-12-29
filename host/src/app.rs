@@ -12,8 +12,8 @@ use tao::event_loop::{EventLoopProxy, EventLoopWindowTarget};
 
 use crate::client_log::LogFollower;
 use crate::game_input::CopyOptions;
-use crate::hotkeys::Hotkeys;
-use crate::keys::{self, Key, Mods};
+use crate::hotkeys::{Hotkeys, Pressed};
+use crate::keys::{self, Key, Mods, Unregistered};
 use crate::menu::{self, TrayMenu};
 use crate::messages::{Action, HostConfig, Point, Rect, Shortcut};
 use crate::overlay::Overlay;
@@ -38,7 +38,7 @@ pub enum HostEvent {
     Page(String),
     Browser(BrowserEvent),
     Need(Need),
-    Hotkey(u32),
+    Hotkey(Pressed),
     Menu(String),
     Wheel(f64),
     Item(Copied),
@@ -103,7 +103,7 @@ impl App {
         });
         let page = Arc::new(page);
         let menu = TrayMenu::new(move |id| choose(HostEvent::Menu(id)))?;
-        let hotkeys = Hotkeys::new(move |id| press(HostEvent::Hotkey(id)))?;
+        let hotkeys = Hotkeys::new(move |pressed| press(HostEvent::Hotkey(pressed)))?;
         let panel = Panel::new(target);
         let views = Views::new(&panel, page.clone(), proxy.clone())?;
         let now = Instant::now();
@@ -142,6 +142,11 @@ impl App {
 
     pub fn has_quit(&self) -> bool {
         self.has_quit
+    }
+
+    /// Ends what does not end with this program.
+    pub fn end(&self) {
+        self.page.close_assistant();
     }
 
     /// Does what is due and returns when to call again.
@@ -194,8 +199,8 @@ impl App {
             HostEvent::Need(Need::StoreCookies { host, lines }) => {
                 self.overlay.views.store_cookies(&host, &lines);
             }
-            HostEvent::Hotkey(id) => {
-                if let Some(shortcut) = self.hotkeys.get(id) {
+            HostEvent::Hotkey(pressed) => {
+                if let Some(shortcut) = self.hotkeys.get(pressed) {
                     self.run(shortcut.clone());
                 }
             }
@@ -212,6 +217,10 @@ impl App {
                 self.overlay.open();
                 self.send("MAIN->OVERLAY::open-settings", Value::Null);
             }
+            menu::BOOST if platform::is_game_running() => {
+                self.log("info [App] Path of Exile 2 already runs, so Boost does not start it");
+            }
+            menu::BOOST => platform::open(menu::BOOST_APP),
             menu::COPY_LOG => {
                 game_input::write_clipboard(&self.log_text()).unwrap_or_else(self.log_failure());
             }
@@ -260,10 +269,8 @@ impl App {
             return self.stop_input();
         }
         self.takes_keys = true;
-        if let Some(taken) = self.hotkeys.register() {
-            for entry in taken {
-                self.log(&format!("error [Hotkeys] Another program holds {}", entry.shortcut));
-            }
+        if let Some(refused) = self.hotkeys.register() {
+            refused.iter().for_each(|entry| self.log_unregistered(entry));
             self.send_unregistered();
         }
         self.wheel.watch(self.config.as_ref().is_some_and(|config| config.stash_scroll));
@@ -274,6 +281,11 @@ impl App {
             self.hotkeys.unregister();
             self.wheel.watch(false);
         }
+    }
+
+    fn log_unregistered(&mut self, entry: &Unregistered) {
+        let Unregistered { shortcut, reason } = entry;
+        self.log(&format!("error [Hotkeys] {shortcut} is not registered: {reason}"));
     }
 
     fn send_unregistered(&self) {
@@ -416,10 +428,7 @@ impl App {
         self.stop_input();
         self.hotkeys.set(&new.shortcuts, self.show_mods);
         for entry in self.hotkeys.unregistered().cloned().collect::<Vec<_>>() {
-            self.log(&format!(
-                "error [Hotkeys] {} is not registered: {}",
-                entry.shortcut, entry.reason
-            ));
+            self.log_unregistered(&entry);
         }
         self.config = Some(new);
         self.send_unregistered();

@@ -38,7 +38,7 @@ lines; a constant that is off becomes one with the measured numbers.
    Move one out: it leaves at the next check. Settings, Debug has no `[stash-prices]` line.
 3. **Pricing.** Pass: `N of M priced, next in Ss` counts down once a second and N grows by at most one
    search every 15 seconds. The unique, the currency stack and the gem get **market price** prices for the whole stack;
-   the Logbook counts as unreadable. **Most valuable** fits the widget. Price check three of the items with Ctrl + D
+   the Logbook counts as unreadable. **Most valuable** fits the widget. Price check three of the items with Ctrl + Y
    in the stash: the price check's estimated value or estimate matches the widget's within what the listings changed
    in between. In the developer tools' Network tab, save the `/api/trade2/fetch/` response of the gem and of the
    currency stack for [refinement 119](../../refinements/tasks/119-stash-prices-gem-and-currency-fixtures.md).

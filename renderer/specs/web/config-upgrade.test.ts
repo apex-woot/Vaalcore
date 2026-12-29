@@ -362,15 +362,59 @@ describe("upgradeConfig", () => {
       for (let release = version + 1; release <= CURRENT; release++) {
         runSteps(saved, release);
         saved = asSaved(saved);
-        // The releases of Kalandra, which these are, did not add Vaalcore's widget
+        // The releases of Kalandra, which these are, did not add Vaalcore's widgets
         saved.widgets = saved.widgets.filter(
-          ({ wmType }) => wmType !== "build-guide",
+          ({ wmType }) => !["build-guide", "ask-ai"].includes(wmType),
         );
       }
 
       expect(upgrade(saved)).toEqual(upgrade(readSaved(version)));
     },
   );
+
+  it("sets the hotkey of the AI chat only when the saved config does not use it", () => {
+    const upgradedWith = (hotkey: string, priceCheck = {}) => {
+      const saved = asSaved(actual.defaultConfig());
+      saved.widgets = saved.widgets.filter(({ wmType }) => wmType !== "ask-ai");
+      saved.commands.push({ text: "/hideout", hotkey, send: true });
+      Object.assign(
+        present(saved.widgets.find(({ wmType }) => wmType === "price-check")),
+        priceCheck,
+      );
+      return upgrade(saved).widgets.find(({ wmType }) => wmType === "ask-ai");
+    };
+
+    expect(upgradedWith("Ctrl + Alt + Q")).toMatchObject({
+      hotkey: "Ctrl + Alt + Y",
+    });
+    expect(upgradedWith("Ctrl + Alt + Y")).toMatchObject({ hotkey: null });
+    expect(upgradedWith("Alt + Ctrl + Y")).toMatchObject({ hotkey: null });
+    // The price check has its keys in two settings
+    expect(
+      upgradedWith("F9", { hotkeyHold: "Ctrl + Alt", hotkey: "Y" }),
+    ).toMatchObject({ hotkey: null });
+  });
+
+  it("keeps the saved hotkeys on a system whose default hotkeys are others", () => {
+    const saved = asSaved(actual.defaultConfig());
+    const hotkeys = {
+      hotkey: "D",
+      hotkeyHold: "Ctrl",
+      hotkeyLocked: "Ctrl + Alt + D",
+    };
+    const widget = (config: Pick<Config, "widgets">, type: string) =>
+      present(config.widgets.find(({ wmType }) => wmType === type));
+    Object.assign(widget(saved, "price-check"), hotkeys);
+    Object.assign(widget(saved, "ask-ai"), { hotkey: "Ctrl + Alt + A" });
+    vi.stubGlobal("vaalcoreHost", { hasMiddleClick: true });
+    const upgraded = upgrade(saved);
+    vi.unstubAllGlobals();
+
+    expect(widget(upgraded, "price-check")).toMatchObject(hotkeys);
+    expect(widget(upgraded, "ask-ai")).toMatchObject({
+      hotkey: "Ctrl + Alt + A",
+    });
+  });
 
   it("leaves a config at the current version unchanged, with every setting changed from its default", () => {
     const changed = changeEverySetting(asSaved(actual.defaultConfig()));

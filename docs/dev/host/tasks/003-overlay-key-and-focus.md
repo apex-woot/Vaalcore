@@ -55,7 +55,7 @@ the overlay. Switch to another program with Alt + Tab, once with the setting tic
 it unticked. Then press Ctrl + Shift + I and Ctrl + R in a packaged build.
 
 **Pass.** Each item above happens as written, and the setting does what docs/settings.md says.
-With another window focused, Ctrl + D reaches that window and not Kalandra.
+With another window focused, Ctrl + Y reaches that window and not Kalandra.
 
 **Record.** What the overlay window does when another program takes focus, with the setting
 ticked and unticked. Any difference goes into the page or the runbook that states it, in the same

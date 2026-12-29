@@ -78,6 +78,7 @@ import { priceCheckConfig, suggestedPriceEnabled } from "./price-check-config";
 import { presetOptions } from "./preset-options";
 import { useLeagues } from "@/web/background/Leagues";
 import { createTipSchedule } from "../help/tips";
+import { shownSearchText, type TradeService } from "./shown-search";
 
 let _showSupportLinksCounter = 0;
 const tipSchedule = createTipSchedule(15);
@@ -122,7 +123,7 @@ export default defineComponent({
     const tradeAPI = ref<"trade" | "bulk">("bulk");
 
     // TradeListing.vue OR TradeBulk.vue
-    const tradeService = ref<{ execSearch(): void } | null>(null);
+    const tradeService = ref<TradeService | null>(null);
     // FiltersBlock.vue
     const filtersComponent = ref<ComponentPublicInstance | null>(null);
 
@@ -302,6 +303,13 @@ export default defineComponent({
       selectPreset(id: string) {
         if (presets.value) presets.value.active = id;
       },
+      shownSearch: () =>
+        shownSearchText(
+          itemFilters.value,
+          itemStats.value,
+          props.item,
+          tradeService.value,
+        ),
       getTradePage: () =>
         searchPage(itemFilters.value, itemStats.value, props.item),
     };

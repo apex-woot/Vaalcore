@@ -83,7 +83,7 @@ Four lines from `main/src/shortcuts/` apply to every key below:
     back when Alt is released or another key is pressed. Moving the mouse while Alt is held does
     not bring it back (`main/src/windowing/OverlayVisibility.ts`).
   - Hotkeys work only while the game has focus: main registers them when the game window becomes
-    active and removes them when it loses focus. With another window focused, Ctrl + D reaches that
+    active and removes them when it loses focus. With another window focused, Ctrl + Y reaches that
     window.
   - Set a hotkey that another program has registered, Save, and give the game focus once. In
     Settings, Hotkeys the field has a red outline, and its tooltip says another program uses the key.
@@ -110,12 +110,12 @@ General, sets another path), and uses Alt when the file does not set it
 (`main/src/host-files/GameConfig.ts`). With the game's defaults the copy keys are Ctrl + Alt + C.
 
 - **Press:** with the cursor on an item, press Ctrl + Alt + C yourself and paste into a text
-  editor. Then press Ctrl + D on the same item.
+  editor. Then press Ctrl + Y on the same item.
 - **See:** the pasted text starts with `Item Class: `, and each modifier has a line above it such
   as `{ Prefix Modifier "Crackling" (Tier: 7) — Damage, Elemental, Lightning, Attack }` (this line
-  is from `renderer/specs/Parser/items.ts`). After Ctrl + D the clipboard holds the item's text.
+  is from `renderer/specs/Parser/items.ts`). After Ctrl + Y the clipboard holds the item's text.
   With "Restore clipboard" ticked in Settings, General, it is empty, since it held item text
-  before Ctrl + D. Copy a word in the text editor and press Ctrl + D again: the clipboard then
+  before Ctrl + Y. Copy a word in the text editor and press Ctrl + Y again: the clipboard then
   holds that word.
 - **Logs:**
   - `warn [ClipboardPoller] No item text found.` when no item text reaches the clipboard within
@@ -132,10 +132,13 @@ General, sets another path), and uses Alt when the file does not set it
 
 ## 4. The price check keys
 
+These are the defaults of a new config, and an older config keeps its own. In Vaalcore on a Mac they are middle clicks:
+see [Middle clicks](#middle-clicks-in-vaalcore-on-a-mac).
+
 - **Press** (Settings, Hotkeys, Price check):
-  - Auto-hide Mode: hold Ctrl and press D.
-  - Open without auto-hide: Ctrl + Alt + D.
-- **See:** with Ctrl + D on an item, the price check window opens beside it with the item, its
+  - Auto-hide Mode: hold Ctrl and press Y.
+  - Open without auto-hide: Ctrl + Shift + Y.
+- **See:** with Ctrl + Y on an item, the price check window opens beside it with the item, its
   filters and the trade results. For an item the price file lists, such as a currency or a unique,
   it also shows the estimate from `https://kalandra.ashoal.com/prices/<league>.json`. How the
   league id becomes that file name is in [price-service.md](../modules/price-service.md#the-files).
@@ -146,7 +149,7 @@ General, sets another path), and uses Alt when the file does not set it
   listings" ([suggested-price.md](../../suggested-price.md)). Keep Ctrl held and move
   the cursor into the window: it takes focus, and Ctrl can be released. Release Ctrl and move the
   cursor away from the item instead: the window closes (`main/src/windowing/WidgetAreaTracker.ts`).
-  With Ctrl + Alt + D the window opens with focus and stays until you press Escape or return to
+  With Ctrl + Shift + Y the window opens with focus and stays until you press Escape or return to
   the game.
 - **Other item keys** have no default: Map check / Item info in Settings, Hotkeys (one row that sets
   the `hotkey` of the item check widget), and "Open item on wiki", "Open item on PoEDB", "Open base
@@ -160,6 +163,20 @@ General, sets another path), and uses Alt when the file does not set it
   file is missing (`renderer/src/web/background/Prices.ts`), and
   `warn [renderer] Loading prices failed: <reason>` for any other failed load, such as one after an
   `error [proxy]` line for `kalandra.ashoal.com`. The renderer's console shows the same errors.
+
+### Middle clicks in Vaalcore on a Mac
+
+No test covers these with the game. The host takes the clicks in `host/src/platform/macos/middle_click.rs`.
+
+- **Press:** set the price check to Ctrl + middle click, "Open without auto-hide" to Ctrl + Shift + middle click and Ask
+  AI to Ctrl + Alt + middle click. Point at an item and do each. For the first one, also click twice while Ctrl stays
+  down, and move the cursor into the window while Ctrl stays down.
+  Then let go of Ctrl right after a click, and press W: the game must not act as if Ctrl were still down.
+- **See:** each click opens its window with the item and its mod lines, and the character does not use the skill of the
+  middle mouse button. A middle click without a key uses that skill as before. With another window focused, Ctrl + middle
+  click reaches that window.
+- **Logs:** `error [Hotkeys] Ctrl + MiddleClick is not registered: no-permission` when macOS refuses, without the
+  Accessibility permission. `warn [Clipboard] The game copied no item` when the copy keys did not reach the game.
 
 ## 5. Chat commands
 

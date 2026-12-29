@@ -3,7 +3,7 @@ title: Kalandra
 ---
 
 Kalandra is an overlay for Path of Exile 2: an app that shows its own windows on top of the game. Hover an item in the
-game and press `Ctrl + D`: Kalandra builds a search for the official trade site from the item's stats and lists the
+game and press `Ctrl + Y`: Kalandra builds a search for the official trade site from the item's stats and lists the
 matching items with their prices. Its widgets also check waystone mods, search your stash, track experience and more.
 
 Kalandra continues [Exiled Exchange 2](https://github.com/Kvan7/Exiled-Exchange-2) by Kvan7, which is a fork of

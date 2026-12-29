@@ -1,3 +1,5 @@
+import { canAskAi } from "../ask-ai/widget";
+
 /** A page of the Settings window. `SettingsWindow.vue` maps each name to its component. */
 export type SettingsPage =
   | "hotkeys"
@@ -7,6 +9,7 @@ export type SettingsPage =
   | "estimated-value"
   | "maps"
   | "item-check"
+  | "ask-ai"
   | "leveling"
   | "help"
   | "debug"
@@ -46,6 +49,8 @@ export function menuPages(type?: string): SettingsPage[][] {
       return [["stopwatch"]];
     case "item-check":
       return [["item-check", "maps"]];
+    case "ask-ai":
+      return [["ask-ai"]];
     case "price-check":
       return [PRICE_CHECK];
     case "library":
@@ -60,7 +65,7 @@ export function menuPages(type?: string): SettingsPage[][] {
         ["general"],
         PRICE_CHECK,
         PRICE_OVERLAY,
-        ["maps", "item-check"],
+        ["maps", "item-check", ...(canAskAi() ? (["ask-ai"] as const) : [])],
         ["leveling"],
         ["help", "config-file", "debug", "about"],
       ];

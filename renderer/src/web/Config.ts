@@ -9,6 +9,7 @@ import {
 import { reactive as deepReactive, shallowRef, toRaw } from "vue";
 import isDeepEqual from "fast-deep-equal";
 import { Host } from "@/web/background/IPC";
+import { hotkeyToString } from "@ipc/KeyToCode";
 import { HostConfig } from "@ipc/types";
 import type * as widget from "./overlay/widgets";
 import type { StashSearchWidget } from "./stash-search/widget";
@@ -18,6 +19,7 @@ import { registry as widgetRegistry } from "./overlay/widget-registry.js";
 import { LibraryWidget } from "./library/widget";
 import * as savedLibrary from "./library/saved-mod-options";
 import { addKeysWithoutStep, repairSavedConfig } from "./config-repair";
+import { askAiDefault } from "./ask-ai/widget";
 import { buildGuideDefault } from "./build-guide/widget";
 import { addMissingWidgets, addNewWidget } from "./missing-widgets";
 import { warnIfNewerConfig } from "./newer-config";
@@ -260,6 +262,20 @@ export const defaultConfig = (): Config => ({
   ritualPrices: false,
   priceOverlay: false,
 });
+
+/** Returns whether a setting has the keys of a hotkey. The host accepts them in any order. */
+function usesHotkey(
+  config: { widgets: Array<Record<string, unknown>> },
+  hotkey: string,
+): boolean {
+  const priceCheck = config.widgets.find((w) => w.wmType === "price-check");
+  const settings = [`${priceCheck?.hotkeyHold} + ${priceCheck?.hotkey}`];
+  JSON.stringify(config, (_key, value: unknown) => {
+    if (typeof value === "string") settings.push(value);
+    return value;
+  });
+  return settings.some((text) => hotkeyToString(text.split(" + ")) === hotkey);
+}
 
 export function upgradeConfig(_config: Config): Config {
   /* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-non-null-assertion -- the old steps read fields that Config no longer has, and they never change */
@@ -865,8 +881,12 @@ export function upgradeConfig(_config: Config): Config {
     config.configVersion = 64;
   }
 
-  // Kalandra reads this file too and counts its versions, so Vaalcore's own widget has no version step
+  // Kalandra reads this file too and counts its versions, so Vaalcore's own widgets have no version step
   addNewWidget(config, buildGuideDefault());
+  const askAi = askAiDefault();
+  // Neither of two actions with one hotkey works
+  if (askAi.hotkey && usesHotkey(config, askAi.hotkey)) askAi.hotkey = null;
+  addNewWidget(config, askAi);
 
   return config as Config;
 }

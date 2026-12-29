@@ -17,11 +17,13 @@ explains.
 
 | Hotkey | Default | What the window does |
 | --- | --- | --- |
-| **Auto-hide Mode** | `Ctrl + D` | Keep holding `Ctrl` and move the cursor into the window, then release it. A click in the window also keeps it open. If you release `Ctrl` first and move the cursor away from the item, the window closes. |
-| **Open without auto-hide** | `Ctrl + Alt + D` | The window takes focus and stays open until you close it. |
+| **Auto-hide Mode** | `Ctrl + Y` | Keep holding `Ctrl` and move the cursor into the window, then release it. A click in the window also keeps it open. If you release `Ctrl` first and move the cursor away from the item, the window closes. |
+| **Open without auto-hide** | `Ctrl + Shift + Y` | The window takes focus and stays open until you close it. |
+
+In Vaalcore on a Mac, the defaults are a middle click with `Ctrl` and with `Ctrl + Shift`.
 
 Change both in Settings, **Hotkeys** page, under **Price check**. The **Auto-hide Mode** hotkey is `Ctrl` or `Alt`
-plus one key, and its `Ctrl` or `Alt` is the key you hold. In **Auto-hide Mode**, once the cursor is in the window,
+plus one key or a middle click, and its `Ctrl` or `Alt` is the key you hold. In **Auto-hide Mode**, once the cursor is in the window,
 moving it out returns you to the game and closes the window. In both modes, the title bar's close button closes it.
 
 To check item text copied outside the game, press the overlay key (`Shift + Space` by default) and paste the text
@@ -198,6 +200,15 @@ copied with `Ctrl + C` does not have it.
 
 The list has no odds, because the game's data does not include them. It does not have the modifiers that only an
 Essence or a desecration adds.
+
+## Ask AI
+
+Vaalcore has the button `Ask AI` in the title bar. It opens a chat about the item beside the window. Click
+`Is this price right?` or type your own question. The AI gets the item, the filters that are on, up to 20 listings
+that the window shows, and the prices and the crafting data of the app. It does not get the names of sellers.
+
+The chat uses your own Claude or ChatGPT account. [Widgets](/widgets#ask-ai) explains what to install and what the chat
+sends.
 
 ## Built-in browser
 

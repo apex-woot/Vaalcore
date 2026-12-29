@@ -236,6 +236,7 @@ import UiRadio from "@/web/ui/UiRadio.vue";
 import UiCheckbox from "@/web/ui/UiCheckbox.vue";
 import UiToggle from "@/web/ui/UiToggle.vue";
 import UiErrorBox from "@/web/ui/UiErrorBox.vue";
+import { hotkeyText } from "../settings/hotkey-names";
 import { configModelValue, configProp, requireWidget } from "../settings/utils";
 import type { PriceCheckWidget } from "@/web/overlay/interfaces";
 import { useLeagues } from "../background/Leagues";
@@ -292,10 +293,17 @@ export default defineComponent({
       ),
       hotkeyQuick: computed(() =>
         configWidget.value.hotkey
-          ? `${configWidget.value.hotkeyHold} + ${configWidget.value.hotkey}`
+          ? hotkeyText(
+              `${configWidget.value.hotkeyHold} + ${configWidget.value.hotkey}`,
+              t,
+            )
           : null,
       ),
-      hotkeyLocked: computed(() => configWidget.value.hotkeyLocked),
+      hotkeyLocked: computed(
+        () =>
+          configWidget.value.hotkeyLocked &&
+          hotkeyText(configWidget.value.hotkeyLocked, t),
+      ),
       smartInitialSearch: configModelValue(
         () => configWidget.value,
         "smartInitialSearch",

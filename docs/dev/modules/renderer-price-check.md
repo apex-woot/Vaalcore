@@ -17,8 +17,9 @@ that the route needs ([main.md](main.md)).
   `price-check`, one instance, `exclusive` z-order, flags `hide-on-blur` and `menu::skip` ([renderer-widgets.md](renderer-widgets.md)). It handles `MAIN->CLIENT::item-text` with target `price-check`.
   It parses the text with `parseClipboard` unless the event has a ready `item`, as the item search widget sends.
   When the item is valid, it calls `queuePricesFetch()`. It ends below its content, whose listings scroll after 17.5 rows.
-- Its two hotkeys are in `initInstance`: `hotkeyHold` plus `hotkey`, `Ctrl` and `D` by default ("Auto-hide
-  Mode"), and `hotkeyLocked`, `Ctrl + Alt + D` by default ("Open without auto-hide"). `shortcutActions()` sends
+- Its two hotkeys are in `initInstance`: `hotkeyHold` plus `hotkey`, `Ctrl` and `Y` by default ("Auto-hide
+  Mode"), and `hotkeyLocked`, `Ctrl + Shift + Y` by default ("Open without auto-hide"). `itemHotkeys()` in
+  `settings/hotkey-names.ts` gives `MiddleClick` in place of `Y` where the host can take it. `shortcutActions()` sends
   both to main as `copy-item` actions with target `price-check`, the second with `focusOverlay: true` ([config.md](config.md)).
   After the auto-hide key the window sends `OVERLAY->MAIN::track-area` with its screen area, the hold key and a distance,
   which main uses to hide the window or give it the focus ([main.md](main.md)). `window-area.ts` computes the window's

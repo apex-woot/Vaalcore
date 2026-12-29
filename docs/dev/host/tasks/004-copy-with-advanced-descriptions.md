@@ -24,8 +24,8 @@ descriptions key and C (`pressKeysToCopyItemText` in `main/src/shortcuts/Shortcu
 - A mouse button has no code in `CodeToKey` (`ipc/KeyToCode.ts`). With the key bound to one, main
   logs `error [GameConfig] Failed to read key: <value>.` and presses Alt, so the game copies the
   item without the brace lines.
-- With default settings, Ctrl + D logs this order with Record all key presses on: Keydown Ctrl,
-  Keydown Ctrl + D, Action type: copy-item, Keyup D, Keydown Alt, Keydown Ctrl + Alt + C, Keyup C,
+- With default settings, Ctrl + Y logs this order with Record all key presses on: Keydown Ctrl,
+  Keydown Ctrl + Y, Action type: copy-item, Keyup Y, Keydown Alt, Keydown Ctrl + Alt + C, Keyup C,
   Keyup Alt, then the user's own key releases.
 
 **Do.** [Section 3 of the runbook](../../runbooks/in-game-check.md#3-clipboard-capture-with-the-advanced-descriptions-key).

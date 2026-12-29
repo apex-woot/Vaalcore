@@ -16,7 +16,7 @@ use crate::app::HostEvent;
 use crate::files;
 use crate::messages::Rect;
 use crate::page::{ORIGIN, Page, SCHEME};
-use crate::platform::{self, Panel};
+use crate::platform::{self, MiddleClick, Panel};
 use crate::proxy::{self, USER_AGENT};
 
 const PAGE_ID: &str = "page";
@@ -80,6 +80,12 @@ impl Views {
         // It lives as long as the program, like the two views that need it
         let context = Box::leak(Box::new(WebContext::new(Some(files::data_folder().join("web")))));
         let events = proxy.clone();
+        // The page offers middle clicks as hotkeys only where the host can take them from the game
+        let bridge = format!(
+            "{}window.vaalcoreHost.hasMiddleClick = {};",
+            include_str!("bridge.js"),
+            MiddleClick::IS_SUPPORTED
+        );
         let builder = WebViewBuilder::new_with_web_context(context)
             .with_id(PAGE_ID)
             .with_asynchronous_custom_protocol(SCHEME.into(), move |id, request, responder| {
@@ -91,7 +97,7 @@ impl Views {
                 // ponytail: a thread per request; the page sends few after it has loaded
                 std::thread::spawn(move || responder.respond(page.answer(&request)));
             })
-            .with_initialization_script_for_main_only(include_str!("bridge.js"), true)
+            .with_initialization_script_for_main_only(bridge, true)
             .with_ipc_handler(move |request| {
                 let _ = events.send_event(HostEvent::Page(request.into_body()));
             })

@@ -99,7 +99,7 @@ Most widgets close with the overlay and come back when you open it again. These 
 - A stopwatch stays on screen while it runs, or while it holds a paused time of one second or more.
 - The Library widget stays on screen while a session runs.
 
-Price check, Item info and Map check open and close with their own hotkeys, which their pages describe.
+Price check, Item info, Map check and [Ask AI](#ask-ai) open and close with their own hotkeys.
 
 ## Hotkeys
 
@@ -122,6 +122,29 @@ The Build guide shows a build from a guide site over the game: its gear, its gem
 Point at a passive on the tree to read what it does. For a guide with
 passives for each weapon set, buttons above the tree choose the set. A guide for an older version of the game can have passives that no
 longer exist, and the widget then says how many it left out.
+
+## Ask AI
+
+Only Vaalcore has this chat. Point at any item and press `Ctrl + Alt + Y` to ask an AI what to do with it, how to
+craft it or what it is worth. On a Mac, hold `Ctrl + Alt` and click with the middle mouse button. The [price check](/price-check#ask-ai) opens the same chat with its listings.
+
+You need your own Claude or ChatGPT account, and its program on your computer:
+
+- **Claude.** Install [Claude Code](https://claude.com/claude-code), run `claude` in a terminal and sign in.
+- **ChatGPT.** Install the [Codex CLI](https://github.com/openai/codex), run `codex` in a terminal and sign in.
+
+Vaalcore starts that program for each question. The account that the program is signed in to pays for it: a question
+counts toward the limits of a plan, and costs money with an API account. Vaalcore does not see your login. The
+program sends your question, the item text and the prices to Anthropic (Claude) or OpenAI (ChatGPT). It can search
+the web, but it cannot read your files or run commands.
+
+An answer can take up to a minute, and Vaalcore stops waiting after two. Only one question runs at a time, so a new
+one stops the one before it. It also stops when you close the window or click into the game: open the same item again
+and click `Try again`. You can ask more about the same item. The chat is gone when you ask about another item, click
+the eraser or quit the app. An AI can be wrong, so check a price before you sell something expensive.
+
+The hotkey is not set when you already used its default for something else. Change it in Settings, **Hotkeys**,
+and the AI in Settings, **Ask AI** or in the chat.
 
 ## Widget pages
 

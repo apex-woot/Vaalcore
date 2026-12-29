@@ -8,6 +8,7 @@ export type BindingSlot =
   | "price-check-locked"
   | "overlay"
   | "item-check"
+  | "ask-ai"
   | "open-wiki"
   | "open-poedb"
   | "open-craft-of-exile"

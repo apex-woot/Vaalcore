@@ -10,6 +10,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use wry::http::{HeaderValue, Method, Request, Response, StatusCode, header};
 
+use crate::assistant::{Assistant, MAX_QUESTION_BYTES, Question};
 use crate::files::{self, ConfigStore};
 use crate::proxy;
 
@@ -43,6 +44,7 @@ pub struct Page {
     uploads: PathBuf,
     pub store: Arc<Mutex<ConfigStore>>,
     agent: ureq::Agent,
+    assistant: Assistant,
     ask: Box<dyn Fn(Need) + Send + Sync>,
 }
 
@@ -66,6 +68,11 @@ fn with_type(body: Vec<u8>, kind: &'static str) -> Answer {
 
 fn json_answer(body: &Value) -> Answer {
     with_type(body.to_string().into_bytes(), "application/json")
+}
+
+/// Only a script of the page can send this header, as main/src/proxy.ts says.
+fn is_from_script(request: &Request<Vec<u8>>) -> bool {
+    request.headers().contains_key("x-kalandra-proxy")
 }
 
 /// Undoes the `%20` of an address.
@@ -95,6 +102,7 @@ impl Page {
             uploads: data.join("apt-data").join("files"),
             store: Arc::new(Mutex::new(ConfigStore::new(data))),
             agent: proxy::agent(),
+            assistant: Assistant::new(),
             ask: Box::new(ask),
         }
     }
@@ -133,6 +141,9 @@ impl Page {
         if path.starts_with("/proxy/") {
             return self.proxy(request);
         }
+        if path == "/assistant" || path.starts_with("/assistant/") {
+            return self.assistant(request, path);
+        }
         Ok(file(&self.root, if path == "/" { "index.html" } else { path }))
     }
 
@@ -163,9 +174,44 @@ impl Page {
         }
     }
 
+    /// Ends the AI program, which does not end with this one.
+    pub fn close_assistant(&self) {
+        self.assistant.close();
+    }
+
+    /// Names the AI programs that the user has, asks one of them, or stops the question of `/assistant/ID`.
+    fn assistant(&self, request: &Request<Vec<u8>>, path: &str) -> Result<Answer, Box<dyn Error>> {
+        if !is_from_script(request) {
+            return Ok(refusal());
+        }
+        if *request.method() == Method::DELETE {
+            let Some(id) = path.strip_prefix("/assistant/").and_then(|id| id.parse().ok()) else {
+                return Ok(status(StatusCode::BAD_REQUEST));
+            };
+            self.assistant.stop(id);
+            return Ok(json_answer(&json!({})));
+        }
+        if *request.method() != Method::POST {
+            return Ok(json_answer(&json!({ "providers": self.assistant.installed() })));
+        }
+        if request.body().len() > MAX_QUESTION_BYTES {
+            return Ok(status(StatusCode::PAYLOAD_TOO_LARGE));
+        }
+        let Ok(question) = serde_json::from_slice::<Question>(request.body()) else {
+            return Ok(status(StatusCode::BAD_REQUEST));
+        };
+        Ok(json_answer(&match self.assistant.ask(&question) {
+            Ok(text) => json!({ "text": text }),
+            Err(failure) => {
+                let provider = question.provider;
+                (self.ask)(Need::Log(format!("warn [Assistant] {provider:?}: {failure:?}")));
+                json!({ "error": failure })
+            }
+        }))
+    }
+
     fn proxy(&self, request: &Request<Vec<u8>>) -> Result<Answer, Box<dyn Error>> {
-        // Only a script of the page can send this header, as main/src/proxy.ts says
-        if !request.headers().contains_key("x-kalandra-proxy") {
+        if !is_from_script(request) {
             return Ok(refusal());
         }
         // The encoded address, since the remote host decodes it
@@ -231,6 +277,12 @@ mod tests {
         page.answer(&request)
     }
 
+    fn send_from_script(page: &Page, method: Method, path: &str, body: &[u8]) -> Answer {
+        let request = Request::builder().method(method).uri(format!("{ORIGIN}{path}"));
+        let request = request.header("x-kalandra-proxy", "1").body(body.to_vec()).unwrap();
+        page.answer(&request)
+    }
+
     #[test]
     fn serves_the_page_and_nothing_beside_it() {
         let page = page();
@@ -265,6 +317,57 @@ mod tests {
     #[test]
     fn refuses_other_hosts() {
         assert_eq!(send(&page(), Method::GET, "/proxy/example.com/", b"").status(), 403);
+    }
+
+    #[test]
+    fn asks_only_for_a_script_of_the_page() {
+        let mut page = page();
+        page.assistant.folders.clear();
+        let question = br#"{"id":1,"provider":"claude","system":"","prompt":""}"#;
+        for method in [Method::GET, Method::POST, Method::DELETE] {
+            assert_eq!(send(&page, method, "/assistant", question).status(), 403);
+        }
+        let ask = |body: &[u8]| send_from_script(&page, Method::POST, "/assistant", body);
+        assert_eq!(ask(&vec![b' '; MAX_QUESTION_BYTES + 1]).status(), 413);
+        assert_eq!(ask(br#"{"id":1,"provider":"other","system":"","prompt":""}"#).status(), 400);
+        assert_eq!(ask(question).body(), br#"{"error":"missing"}"#);
+        assert_eq!(send_from_script(&page, Method::DELETE, "/assistant/x", b"").status(), 400);
+        let installed = send_from_script(&page, Method::GET, "/assistant", b"");
+        assert_eq!(installed.body(), br#"{"providers":[]}"#);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn logs_no_word_of_a_question() {
+        use crate::assistant::tests::fake;
+        let (log, lines) = channel();
+        let folder = temporary_folder();
+        let mut page = Page::new(folder.clone(), &folder, move |need| {
+            if let Need::Log(line) = need {
+                log.send(line).unwrap();
+            }
+        });
+        let question = br#"{"id":1,"provider":"codex","system":"secret","prompt":"secret"}"#;
+        page.assistant = fake("codex", "cat");
+        let answer = send_from_script(&page, Method::POST, "/assistant", question);
+        assert_eq!(answer.body(), br#"{"text":"secret\n\nsecret"}"#);
+        page.assistant = fake("codex", "cat >&2; exit 1");
+        send_from_script(&page, Method::POST, "/assistant", question);
+        assert_eq!(lines.try_iter().collect::<Vec<_>>(), ["warn [Assistant] Codex: Failed"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn stops_a_question_that_the_user_cleared() {
+        let mut page = page();
+        page.assistant = crate::assistant::tests::fake("codex", "echo new");
+        let ask = |id| {
+            let question = format!(r#"{{"id":{id},"provider":"codex","system":"","prompt":""}}"#);
+            send_from_script(&page, Method::POST, "/assistant", question.as_bytes())
+        };
+        assert_eq!(send_from_script(&page, Method::DELETE, "/assistant/7", b"").body(), b"{}");
+        assert_eq!(ask(7).body(), br#"{"error":"stopped"}"#);
+        assert_eq!(ask(8).body(), br#"{"text":"new"}"#);
     }
 
     #[test]

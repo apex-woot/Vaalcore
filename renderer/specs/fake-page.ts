@@ -10,10 +10,20 @@ export interface FakeNode {
   style: { display?: string };
   children: FakeNode[];
   parent: FakeNode | null;
+  /** `v-model` listens on the element itself. No test types. */
+  addEventListener(): void;
 }
 
 export function fakeNode(tag: string, text = ""): FakeNode {
-  return { tag, text, props: {}, style: {}, children: [], parent: null };
+  return {
+    tag,
+    text,
+    props: {},
+    style: {},
+    children: [],
+    parent: null,
+    addEventListener() {},
+  };
 }
 
 function detach(node: FakeNode) {

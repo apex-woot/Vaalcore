@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use global_hotkey::hotkey::{Code, HotKey, Modifiers};
 
 use crate::messages::{Action, Shortcut};
+use crate::platform::MiddleClick;
 
 /// The keys that the host presses. Each platform has its own code for them.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -62,8 +63,18 @@ fn code(name: &str) -> Option<Code> {
     full.parse().ok().filter(|_| !is_modifier)
 }
 
-/// Reads a hotkey such as `Ctrl + Alt + D`: any modifiers and exactly one other key.
-pub fn parse_hotkey(text: &str) -> Option<(Mods, Code)> {
+/// What a hotkey needs besides its modifiers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Trigger {
+    Key(Code),
+    MiddleClick,
+}
+
+/// The name of the middle mouse button in a hotkey. `ipc/KeyToCode.ts` lacks it, so Kalandra leaves it out.
+pub const MIDDLE_CLICK: &str = "MiddleClick";
+
+/// Reads a hotkey such as `Ctrl + Alt + D`: any modifiers and exactly one other key, or a middle click on a Mac.
+pub fn parse_hotkey(text: &str) -> Option<(Mods, Trigger)> {
     let mut mods = Mods::default();
     let mut key = None;
     for name in text.split(" + ") {
@@ -71,14 +82,15 @@ pub fn parse_hotkey(text: &str) -> Option<(Mods, Code)> {
             "Ctrl" => mods.ctrl = true,
             "Shift" => mods.shift = true,
             "Alt" => mods.alt = true,
-            _ if key.is_none() => key = Some(code(name)?),
-            _ => return None,
+            _ if key.is_some() => return None,
+            MIDDLE_CLICK if MiddleClick::IS_SUPPORTED => key = Some(Trigger::MiddleClick),
+            _ => key = Some(Trigger::Key(code(name)?)),
         }
     }
     Some((mods, key?))
 }
 
-pub fn system_hotkey((mods, code): (Mods, Code)) -> HotKey {
+pub fn system_hotkey(mods: Mods, code: Code) -> HotKey {
     let mut flags = Modifiers::empty();
     flags.set(Modifiers::CONTROL, mods.ctrl);
     flags.set(Modifiers::SHIFT, mods.shift);
@@ -87,7 +99,8 @@ pub fn system_hotkey((mods, code): (Mods, Code)) -> HotKey {
 }
 
 /// The keys that the game itself uses, which a hotkey would take from it.
-const GAME_KEYS: [&str; 11] = [
+const GAME_KEYS: [&str; 12] = [
+    MIDDLE_CLICK,
     "Ctrl + C",
     "Ctrl + V",
     "Ctrl + A",
@@ -111,9 +124,9 @@ pub struct Unregistered {
 /// Sorts the config's hotkeys into those to register and those left out. The overlay key wins over a duplicate.
 pub fn registrable(shortcuts: &[Shortcut], show_mods: Mods) -> (Vec<Shortcut>, Vec<Unregistered>) {
     let mut reserved: Vec<_> = GAME_KEYS.iter().filter_map(|key| parse_hotkey(key)).collect();
-    reserved.push((show_mods.with_ctrl(), Code::KeyC));
+    reserved.push((show_mods.with_ctrl(), Trigger::Key(Code::KeyC)));
     let mut left = Vec::new();
-    let mut by_hotkey: BTreeMap<(Mods, Code), Vec<&Shortcut>> = BTreeMap::new();
+    let mut by_hotkey: BTreeMap<(Mods, Trigger), Vec<&Shortcut>> = BTreeMap::new();
     for entry in shortcuts {
         let reason = match parse_hotkey(&entry.shortcut) {
             None => "unknown-key",
@@ -163,10 +176,10 @@ mod tests {
     #[test]
     fn reads_hotkeys() {
         let ctrl_alt = Mods { ctrl: true, alt: true, shift: false };
-        assert_eq!(parse_hotkey("Ctrl + Alt + D"), Some((ctrl_alt, Code::KeyD)));
-        assert_eq!(parse_hotkey("F5"), Some((Mods::default(), Code::F5)));
-        assert_eq!(parse_hotkey("5"), Some((Mods::default(), Code::Digit5)));
-        for wrong in ["Ctrl", "A + B", "Nothing", ""] {
+        assert_eq!(parse_hotkey("Ctrl + Alt + D"), Some((ctrl_alt, Trigger::Key(Code::KeyD))));
+        assert_eq!(parse_hotkey("F5"), Some((Mods::default(), Trigger::Key(Code::F5))));
+        assert_eq!(parse_hotkey("5"), Some((Mods::default(), Trigger::Key(Code::Digit5))));
+        for wrong in ["Ctrl", "A + B", "A + MiddleClick", "MiddleClick + A", "Nothing", ""] {
             assert_eq!(parse_hotkey(wrong), None, "{wrong}");
         }
     }
@@ -202,6 +215,27 @@ mod tests {
         assert!(kept.iter().any(|entry| entry.action == Action::ToggleOverlay));
         let reasons: Vec<_> = left.iter().map(|entry| entry.reason).collect();
         assert_eq!(reasons, ["game-key", "game-key", "unknown-key"]);
+    }
+
+    #[test]
+    fn knows_middle_clicks_only_on_a_mac() {
+        let copy = || Action::CopyItem { target: "price-check".into(), focus_overlay: false };
+        let entries = [
+            shortcut("MiddleClick", copy()),
+            shortcut("Ctrl + MiddleClick", copy()),
+            shortcut("Shift + Ctrl + MiddleClick", copy()),
+            shortcut("Ctrl + Shift + MiddleClick", copy()),
+        ];
+        let (kept, left) = registrable(&entries, Mods::ALT);
+        let names: Vec<_> = kept.iter().map(|entry| entry.shortcut.as_str()).collect();
+        let reasons: Vec<_> = left.iter().map(|entry| entry.reason).collect();
+        if cfg!(target_os = "macos") {
+            assert_eq!(names, ["Ctrl + MiddleClick"]);
+            assert_eq!(reasons, ["game-key"]);
+        } else {
+            assert!(names.is_empty());
+            assert_eq!(reasons, ["unknown-key"; 4]);
+        }
     }
 
     #[test]

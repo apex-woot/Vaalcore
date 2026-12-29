@@ -2,7 +2,7 @@
 title: Nothing happens
 ---
 
-When you press the price check hotkey (`Ctrl + D` by default), Kalandra does three things:
+When you press the price check hotkey (`Ctrl + Y` by default, or `Ctrl` + middle click in Vaalcore on a Mac), Kalandra does three things:
 
 1. It presses the game's copy keys, so the game copies the item under the mouse cursor to the clipboard as text.
 2. It waits up to about half a second for item text to appear in the clipboard.
@@ -138,14 +138,14 @@ log then shows lines like these, with your own times:
 
 ```
 [10:31:23 AM] debug [Shortcuts] Keydown Ctrl
-[10:31:23 AM] debug [Shortcuts] Keydown Ctrl + D
+[10:31:23 AM] debug [Shortcuts] Keydown Ctrl + Y
 [10:31:23 AM] debug [Shortcuts] Action type: copy-item
-[10:31:23 AM] debug [Shortcuts] Keyup D
+[10:31:23 AM] debug [Shortcuts] Keyup Y
 [10:31:23 AM] debug [Shortcuts] Keydown Alt
 [10:31:23 AM] debug [Shortcuts] Keydown Ctrl + Alt + C
 [10:31:23 AM] debug [Shortcuts] Keyup C
 [10:31:23 AM] debug [Shortcuts] Keyup Alt
-[10:31:23 AM] debug [Shortcuts] Keyup D
+[10:31:23 AM] debug [Shortcuts] Keyup Y
 [10:31:23 AM] debug [Shortcuts] Keyup Ctrl
 ```
 

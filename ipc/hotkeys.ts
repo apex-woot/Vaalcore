@@ -1,7 +1,11 @@
 import type { ShortcutAction } from "./types";
 
-/** Why main did not register a hotkey: a key name it has no accelerator for, a key the game uses, or a key another program holds. */
-export type HotkeyFailure = "unknown-key" | "game-key" | "taken";
+/** Why a hotkey is not registered: a key name without a code, a key the game uses, a key another program holds, or macOS. */
+export type HotkeyFailure =
+  | "unknown-key"
+  | "game-key"
+  | "taken"
+  | "no-permission";
 
 export interface UnregisteredHotkey {
   shortcut: string;

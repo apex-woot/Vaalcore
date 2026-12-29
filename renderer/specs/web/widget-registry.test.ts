@@ -1,8 +1,10 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { KeyToElectron } from "@ipc/KeyToCode";
 import { defaultConfigMock } from "@specs/vitest.setup";
 import { AppConfig, TipsFrequency } from "@/web/Config";
 import type { Widget } from "@/web/overlay/widgets";
 import { registry } from "@/web/overlay/widget-registry";
+import { shortcutActions } from "@/web/shortcut-actions";
 import { readMessages } from "./app-i18n";
 
 // PriceTrend.vue imports vue3-apexcharts, which reads window when it loads; no test draws a chart
@@ -49,6 +51,7 @@ describe("the widget registry", () => {
       ["library", "single"],
       ["stash-prices", "single"],
       ["build-guide", "single"],
+      ["ask-ai", "single"],
     ]);
   });
 
@@ -90,6 +93,7 @@ describe("the widgets of defaultConfig()", () => {
       [9, "library"],
       [10, "stash-prices"],
       [11, "build-guide"],
+      [12, "ask-ai"],
     ]);
   });
 
@@ -120,7 +124,7 @@ describe("the widgets of defaultConfig()", () => {
     expect(ordered.map((w) => w.wmType)).toEqual(["menu"]);
   });
 
-  it("leave the menu, price check, item check, library and stash prices out of the menu", () => {
+  it("leave the menu, price check, item check, library, stash prices and AI chat out of the menu", () => {
     const skipped = actual
       .defaultConfig()
       .widgets.filter((w) => w.wmFlags.includes("menu::skip"));
@@ -131,7 +135,35 @@ describe("the widgets of defaultConfig()", () => {
       "item-check",
       "library",
       "stash-prices",
+      "ask-ai",
     ]);
+  });
+
+  it.each([
+    [{ hasMiddleClick: true }, "MiddleClick"],
+    [{ hasMiddleClick: false }, "Y"],
+  ])("set each hotkey once, in Vaalcore with %j", (host, key) => {
+    vi.stubGlobal("vaalcoreHost", host);
+    const shortcuts = shortcutActions(actual.defaultConfig()).map(
+      ({ shortcut }) => shortcut,
+    );
+    vi.unstubAllGlobals();
+
+    expect(shortcuts.slice(0, 2)).toEqual([
+      `Ctrl + ${key}`,
+      `Ctrl + Shift + ${key}`,
+    ]);
+    expect(shortcuts).toContain(`Ctrl + Alt + ${key}`);
+    expect(new Set(shortcuts).size).toBe(shortcuts.length);
+  });
+
+  it("set only hotkeys that Kalandra knows in Kalandra", () => {
+    const names = shortcutActions(actual.defaultConfig()).flatMap(
+      ({ shortcut }) => shortcut.split(" + "),
+    );
+
+    expect(names).toContain("Y");
+    expect(Object.keys(KeyToElectron)).toEqual(expect.arrayContaining(names));
   });
 
   it("are new objects at each call, so editing one config leaves the next one as it was", () => {

@@ -1,6 +1,7 @@
 import { present } from "@specs/present";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { hotkeyActions, shortcutActions } from "@/web/shortcut-actions";
+import { type AskAiWidget, askAiDefault } from "@/web/ask-ai/widget";
 import { findWidget } from "@/web/settings/utils";
 import type { ItemCheckWidget } from "@/web/item-check/widget";
 import type { LibraryWidget } from "@/web/library/widget";
@@ -8,6 +9,10 @@ import type { PriceCheckWidget } from "@/web/overlay/widgets";
 import { hotkeyConfig, widgetEntry } from "./hotkey-config";
 
 describe("the hotkeys the renderer sends to main", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it("joins the price check key to its hold key and always adds the overlay key", () => {
     expect(shortcutActions(hotkeyConfig())).toEqual([
       {
@@ -76,6 +81,22 @@ describe("the hotkeys the renderer sends to main", () => {
         action: { type: "copy-item", target: "log-item" },
       },
     ]);
+  });
+
+  it("adds the AI chat hotkey only in the program that can start an AI program", () => {
+    const config = hotkeyConfig();
+    config.widgets.push(askAiDefault());
+    expect(shortcutActions(config).slice(3)).toEqual([]);
+    vi.stubGlobal("vaalcoreHost", {});
+
+    expect(shortcutActions(config).slice(3)).toEqual([
+      {
+        shortcut: "Ctrl + Alt + Y",
+        action: { type: "copy-item", target: "ask-ai", focusOverlay: true },
+      },
+    ]);
+    present(findWidget<AskAiWidget>("ask-ai", config)).hotkey = null;
+    expect(shortcutActions(config).slice(3)).toEqual([]);
   });
 
   it("leaves out the Craft of Exile key for a language other than English", () => {

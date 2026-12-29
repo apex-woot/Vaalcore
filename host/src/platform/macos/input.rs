@@ -64,8 +64,9 @@ pub fn mods() -> Mods {
     }
 }
 
+/// Leaves out the middle button, which can still be down from the hotkey that opened the window.
 pub fn is_mouse_pressed() -> bool {
-    NSEvent::pressedMouseButtons() != 0
+    NSEvent::pressedMouseButtons() & !(1 << 2) != 0
 }
 
 /// The mouse in points from the top left of the main display.

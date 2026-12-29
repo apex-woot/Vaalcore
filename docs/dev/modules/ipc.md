@@ -39,7 +39,7 @@ neither process's type check reads it. The routes that move the messages are in
 | `MAIN->CLIENT::last-area` | `line`, from before main followed the log | `GameLogWatcher` | `useScreenReader()`, `handleLastArea()` of the client log |
 | `MAIN->CLIENT::game-log` | `lines` | `GameLogWatcher` | `OverlayWindow.vue` |
 | `MAIN->CLIENT::library-session` | `sessionName`, `result`: `started`, `invalid-name` or `failed` | `FileWriter`, after each `session` start | `library/session.ts` |
-| `MAIN->CLIENT::unregistered-hotkeys` | `hotkeys`, each a `shortcut` and a `reason`: `unknown-key`, `game-key` or `taken` | `Shortcuts`, after each `update-host-config`, which every page sends when it loads, and when the keys another program holds change | `Host` (`Host.unregisteredHotkeys`) |
+| `MAIN->CLIENT::unregistered-hotkeys` | `hotkeys`, each a `shortcut` and a `reason`: `unknown-key`, `game-key`, `taken` or, only from `host/`, `no-permission` | `Shortcuts`, after each `update-host-config`, which every page sends when it loads, and when the keys another program holds change | `Host` (`Host.unregisteredHotkeys`) |
 | `MAIN->OVERLAY::overlay-attached` | none | `OverlayWindow` | `LoadingAnimation.vue` |
 | `MAIN->OVERLAY::focus-change` | `game`, `overlay` | `OverlayWindow`; `server.ts` sends the current focus (`OverlayWindow.focus`) to a new client | `OverlayWindow.vue`, `Host` (`Host.focus`) |
 | `MAIN->OVERLAY::visibility` | `isVisible` | `OverlayVisibility` | `OverlayWindow.vue` |
@@ -77,7 +77,7 @@ Every `MAIN->CLIENT::` and `MAIN->OVERLAY::` message not marked otherwise is sen
 | `expeditionPrices` | `overlayPrices()`: the Expedition prices | `GameCapture.update()` and `TextReader.update()` ([expedition-prices.md](expedition-prices.md)) |
 
 - `ShortcutAction` is one hotkey and what it does. `shortcut` is key names joined by ` + `, with the modifiers first
-  in the order `Ctrl`, `Shift`, `Alt` (`hotkeyToString()`), such as `Ctrl + Alt + D`. With `keepModKeys`, main
+  in the order `Ctrl`, `Shift`, `Alt` (`hotkeyToString()`), such as `Ctrl + Shift + Y`. With `keepModKeys`, main
   releases only the key that is not a modifier after the press, so a held modifier stays down. The `action` types:
 
 | `type` | Fields | What main does | Built from |
@@ -108,6 +108,8 @@ Every `MAIN->CLIENT::` and `MAIN->OVERLAY::` message not marked otherwise is sen
   `mergeTwoHotkeys(a, b)` joins two of them (main adds the advanced description key to `Ctrl + C` with it), and
   `isModKey(key)` is true for `Ctrl`, `Shift` and `Alt`. `HotkeyInput.vue` in the renderer records a hotkey with
   `KeyToCode` and `hotkeyToString()`.
+- `MiddleClick` is in none of these tables, since only `host/` on a Mac can register it. main leaves such a hotkey out
+  of the ones it registers, reports it as `unknown-key` and keeps it in the config.
 
 `library.ts`:
 
@@ -119,8 +121,9 @@ Every `MAIN->CLIENT::` and `MAIN->OVERLAY::` message not marked otherwise is sen
 
 - `IpcUnregisteredHotkeys` is the `MAIN->CLIENT::unregistered-hotkeys` member of `IpcEvent`, kept out of `types.ts`
   for the same reason. Each `UnregisteredHotkey` is a hotkey of the saved config that main did not register, with its
-  `HotkeyFailure`: `unknown-key` (a key name without an accelerator), `game-key` (a key the game uses) or `taken` (a
-  key another program holds, found when the game window becomes active). A hotkey that two actions share is not
+  `HotkeyFailure`: `unknown-key` (a key name without an accelerator), `game-key` (a key the game uses), `taken` (a
+  key another program holds, found when the game window becomes active) or `no-permission` (a middle click that macOS
+  did not let `host/` take). A hotkey that two actions share is not
   listed, since the Settings window finds those in the config it edits.
 
 `renderer-log.ts`:

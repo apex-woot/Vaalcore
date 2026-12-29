@@ -57,6 +57,7 @@ import { MainProcess } from "@/web/background/IPC";
 import { ItemCategory, ItemRarity, parseClipboard, ParsedItem } from "@/parser";
 import { registerActions } from "./hotkeyable-actions";
 
+import { anchorBesideItem } from "../overlay/anchor-beside-item";
 import Widget from "../overlay/Widget.vue";
 import MapCheck from "../map-check/MapCheck.vue";
 import ItemInfo from "./ItemInfo.vue";
@@ -84,22 +85,7 @@ MainProcess.onEvent("MAIN->CLIENT::item-text", (e) => {
 
 props.config.wmWants = "hide";
 
-const anchor = computed(() => {
-  const width = wm.size.value.width;
-  const poePanelWidth = wm.poePanelWidth.value;
-
-  const side =
-    checkPosition.value.x > window.screenX + width / 2 ? "inventory" : "stash";
-
-  return {
-    pos: side === "stash" ? "cl" : "cr",
-    y: 50,
-    x:
-      side === "stash"
-        ? (poePanelWidth / width) * 100
-        : ((width - poePanelWidth) / width) * 100,
-  };
-});
+const anchor = computed(() => anchorBesideItem(wm, checkPosition.value.x));
 
 const isMapLike = computed(() => {
   if (!item.value) return false;

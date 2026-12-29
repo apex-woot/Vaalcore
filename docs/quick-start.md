@@ -25,7 +25,7 @@ install Kalandra and check the game settings it needs, see [Download](/download)
 
 ## How it works
 
-When you press a hotkey that reads an item, such as `Ctrl + D`, Kalandra makes the game copy the text of the item
+When you press a hotkey that reads an item, such as `Ctrl + Y`, Kalandra makes the game copy the text of the item
 under the cursor, with its advanced item descriptions, to the clipboard. Kalandra reads that text and shows the result
 on the overlay. [Nothing happens](/nothing-happens#no-item-text-found) lists the keys that Kalandra presses for the
 copy and where it reads the advanced item descriptions key.
@@ -39,15 +39,17 @@ If the hotkey opens nothing, see [Nothing happens](/nothing-happens). If the win
 
 | Hotkey | What it does |
 | --- | --- |
-| `Ctrl + D` | Price checks the item under the cursor. The window closes when you move the mouse away. |
-| `Ctrl + Alt + D` | Price checks the item under the cursor and keeps the window open. |
+| `Ctrl + Y` | Price checks the item under the cursor. The window closes when you move the mouse away. |
+| `Ctrl + Shift + Y` | Price checks the item under the cursor and keeps the window open. |
 | `Shift + Space` | Opens and closes the overlay. |
 | `F5` | Sends `/hideout` in chat, which takes you to your hideout. |
 | `F9` | Sends `/exit` in chat, which returns you to character selection. |
 | `Ctrl + MouseWheel` | Switches stash tabs while the cursor is not over the stash. |
 
+In Vaalcore on a Mac, the two price checks are a middle click with `Ctrl` and with `Ctrl + Shift`.
+
 [Settings](/settings#hotkeys) lists the label and default of each hotkey and the pages that set the chat commands and
-other keys. [Price check](/price-check#start-a-price-check) explains how to keep the `Ctrl + D` window open.
+other keys. [Price check](/price-check#start-a-price-check) explains how to keep the `Ctrl + Y` window open.
 
 ## Hotkeys without a default
 
