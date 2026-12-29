@@ -1,6 +1,6 @@
 # ADR-0002: Kalandra is under the AGPL v3 and keeps the MIT notice of the code it inherits
 
-**Status:** Accepted (2026-10-18)
+**Status:** Accepted (2026-12-29)
 
 ## Context
 
@@ -34,8 +34,9 @@ licenses. Reason: a reader who opens either file finds both terms.
 
 ## Consequences
 
-- One `LICENSE` at the repo root covers the whole tree, `priceService/` and `dataParser/` included. Apart from
-  `LICENSES/MIT.txt`, no folder has a license file of its own.
+- One `LICENSE` at the repo root covers the whole tree, `priceService/` and `dataParser/` included, except `boost/`.
+  That folder is a copy of another project under the MIT License and keeps its own `LICENSE`
+  ([ADR-0017](ADR-0017-boost-is-part-of-the-mac-app.md)). No other folder has a license file of its own.
 - A change written for Kalandra is under the AGPL v3, so Exiled Exchange 2, which is under the MIT License, can take
   it only on the terms of the AGPL v3. Agent work never goes there either
   ([ADR-0001](ADR-0001-kalandra-continues-exiled-exchange-2.md)).

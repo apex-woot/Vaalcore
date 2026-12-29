@@ -7,7 +7,7 @@ folder of the Electron app, so both apps use the same `config.json`.
 ## Build
 
 You need [Rust](https://rustup.rs) and Node 24. On Linux, also install the development packages of WebKitGTK 4.1,
-Ayatana AppIndicator and libxdo.
+Ayatana AppIndicator and libxdo. On a Mac, also install the command line tools of Xcode (`xcode-select --install`).
 
 ```sh
 host/package.sh
@@ -31,9 +31,26 @@ The page "Config file" there edits `config.json` as text, for values without a c
 
 ## Start the game with Boost
 
-On a Mac with `/Applications/PoE2 Boost (Standalone).app`, the menu of the icon also has "Start Path of Exile 2 with
-Boost", which opens that app unless the game already runs. It is a separate app that Vaalcore does not include, and it
-changes the game client, which the game's terms of use forbid.
+On a Mac, "Start Path of Exile 2 with Boost" in the menu of the icon starts the game with PoE2 Mac Boost, for more
+frames per second. It is for Macs with Apple silicon and the client from the game's own site, not for Steam. Quit the
+game first. Start the game in the usual way to play without it.
+
+**You can get banned for this.** Boost loads its own code into the running game, and the terms of use of Grinding Gear
+Games forbid changes to the game client. It changes how the game gives work to the graphics chip. It does not play for
+you and shows nothing that the game hides, but nobody can promise that this is safe for your account. Vaalcore never
+starts the game with Boost by itself.
+
+- Boost is part of `Vaalcore.app`, so no other app is needed.
+- It changes one file of the game: on a Mac with a notch, the height of the picture in the game's config.
+- Its log is `~/Library/Logs/poe2-mac-boost.log`. Its settings are in
+  `~/Library/Application Support/poe2-mac-boost/settings.json`, and without that file every part is on.
+- The game keeps running when you quit Vaalcore. Quit the game before you replace or move `Vaalcore.app`. If the game
+  restarts after an update and the library is no longer at its place, it starts without Boost.
+
+The code in `boost/` is a copy of [poe2-mac-boost-standalone](https://github.com/apex-woot/poe2-mac-boost-standalone),
+a fork of [PoE2 Mac Boost](https://github.com/Hoipang/poe2-mac-boost) by Hoipang under the MIT License. Change it there
+and get the change with `git subtree pull --prefix boost --squash <repo> standalone`
+([ADR-0017](../docs/dev/adr/ADR-0017-boost-is-part-of-the-mac-app.md)).
 
 ## Start with the game
 
@@ -64,5 +81,7 @@ On Linux the overlay needs X11 or XWayland, in which the game runs too.
 - `src/app.rs` connects everything on one thread, and `src/overlay.rs` decides who has the input.
 - `src/page.rs` answers the page's requests without a local server, and `src/bridge.js` gives the page its socket.
 - `src/assistant.rs` starts the AI program and reads its answer.
+- `package.sh` builds the launcher and the library of `../boost` into the Mac app, and `src/menu.rs` shows the menu item
+  only when the launcher is there. A run without a bundle does not have it.
 - `src/platform/` has one module per system, all with the same functions. Only the Mac's `middle_click.rs` takes clicks from
   the game: those with the exact keys of a hotkey, while the hotkeys are on.

@@ -1,11 +1,11 @@
 //! The icon in the menu bar or tray.
 
 use std::error::Error;
-use std::path::Path;
 
 use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
 use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
 
+use crate::files;
 use crate::keys::MIDDLE_CLICK;
 
 pub const PERMISSION: &str = "permission";
@@ -15,9 +15,6 @@ pub const BOOST: &str = "boost";
 pub const COPY_LOG: &str = "copy-log";
 pub const FOLDER: &str = "folder";
 pub const QUIT: &str = "quit";
-
-/// A separate Mac app that starts the game.
-pub const BOOST_APP: &str = "/Applications/PoE2 Boost (Standalone).app";
 
 pub struct TrayMenu {
     tray: TrayIcon,
@@ -54,7 +51,7 @@ impl TrayMenu {
             &PredefinedMenuItem::separator(),
             &item(QUIT, concat!("Quit Vaalcore ", env!("CARGO_PKG_VERSION"))),
         ])?;
-        if cfg!(target_os = "macos") && Path::new(BOOST_APP).exists() {
+        if files::boost_launcher().exists() {
             menu.insert(&item(BOOST, "Start Path of Exile 2 with Boost"), 2)?;
         }
         let mut builder =

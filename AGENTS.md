@@ -20,6 +20,8 @@ a data tool and a docs site:
   clipboard, the game's config and client log, the HTTP proxy to the trade sites, auto update and the tray.
 - `host/`: a Rust program that does the work of `main/` without Electron, for macOS, Windows and Linux
   ([host/README.md](host/README.md)). A change to a message or a route of `main/` changes it too.
+- `boost/`: a copy of PoE2 Mac Boost, which `host/package.sh` builds into the Mac app. Never edit it here: change its own
+  repo and pull the change ([ADR-0017](docs/dev/adr/ADR-0017-boost-is-part-of-the-mac-app.md)).
 - `renderer/`: the Vue 3, Vite and Tailwind UI in the overlay. `src/parser/` turns copied item text into a
   `ParsedItem`, `src/web/` holds the widgets and the trade queries, and `src/assets/data/` loads the game data.
 - `ipc/`: types shared by both processes: `HostConfig`, `ShortcutAction` and the `IpcEvent` union.
@@ -181,7 +183,8 @@ the dash and banned-word rules; read your own diff for the rest.
 ## Commits
 
 [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/), which conventional-pre-commit and
-`scripts/commitlint.py` check as commit-msg hooks. The history inherited from Exiled Exchange 2 does not follow it.
+`scripts/commitlint.py` check as commit-msg hooks. The history inherited from Exiled Exchange 2 and
+the squashed commits of `git subtree` do not follow it.
 
 - **Format:** `type(scope)?: subject`, imperative mood, lowercase subject, no trailing period, at most 72 characters.
   Types: `feat`, `fix`, `docs`, `test`, `refactor`, `perf`, `build`, `ci`, `chore`, `revert`. Scopes are optional

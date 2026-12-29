@@ -52,6 +52,10 @@ presses `Ctrl + Alt + C` to copy an item when you press the price check hotkey, 
 step when stash tab scrolling is on. Read the [terms of use](https://www.pathofexile.com/legal/terms-of-use-and-privacy-policy)
 to decide.
 
+One part of Vaalcore is different: **Start Path of Exile 2 with Boost** in the menu of its Mac app. It loads other code
+into the running game to get more frames per second. The terms of use forbid changes to the game client, so **you can get
+banned for using it**. Vaalcore does this only when you click that menu item. The installers of Kalandra do not have it.
+
 If your account is banned, contact [Path of Exile support](https://www.pathofexile.com/support).
 
 ### Does Kalandra search the trade site when I press no key?

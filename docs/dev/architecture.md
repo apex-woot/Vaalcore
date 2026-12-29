@@ -242,6 +242,8 @@ renderer/          the Vue 3 page: Vite, Tailwind, Vitest
 ipc/               types.ts, KeyToCode.ts and library.ts, imported by both processes
 dataParser/        the Python game data generator, run by hand; output/ holds its last output
 priceService/      the Python price file service, deployed outside the app
+host/              the Rust app that does the work of main/ without Electron
+boost/             PoE2 Mac Boost, a copy of another project that host/package.sh builds into the Mac app
 scripts/           check.py, which runs every check in AGENTS.md, the repo, version and commit checks, and ci_paths.py
 docs/              the VitePress user site; dev/ holds the developer docs, left out of the site
 .github/           test.yml, main.yml, pages.yml, the issue templates and FUNDING.yml

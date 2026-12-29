@@ -29,6 +29,11 @@ pub fn page_folder() -> PathBuf {
     built.unwrap_or_else(|| concat!(env!("CARGO_MANIFEST_DIR"), "/../renderer/dist").into())
 }
 
+/// The program that starts the game with Boost. Only the bundle of a Mac app has it.
+pub fn boost_launcher() -> PathBuf {
+    std::env::current_exe().unwrap_or_default().with_file_name("start-with-boost")
+}
+
 /// Electron's `appData` folder.
 fn support_folder() -> PathBuf {
     let home = || PathBuf::from(std::env::var_os("HOME").unwrap_or_default());

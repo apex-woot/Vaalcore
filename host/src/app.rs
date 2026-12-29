@@ -3,6 +3,7 @@
 use std::collections::VecDeque;
 use std::error::Error;
 use std::path::PathBuf;
+use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -217,10 +218,11 @@ impl App {
                 self.overlay.open();
                 self.send("MAIN->OVERLAY::open-settings", Value::Null);
             }
-            menu::BOOST if platform::is_game_running() => {
-                self.log("info [App] Path of Exile 2 already runs, so Boost does not start it");
-            }
-            menu::BOOST => platform::open(menu::BOOST_APP),
+            menu::BOOST => match Command::new(files::boost_launcher()).spawn() {
+                // It shows its own errors. Without the wait it stays as a zombie.
+                Ok(mut launcher) => drop(std::thread::spawn(move || launcher.wait())),
+                Err(error) => self.log(&format!("error [App] Boost did not start: {error}")),
+            },
             menu::COPY_LOG => {
                 game_input::write_clipboard(&self.log_text()).unwrap_or_else(self.log_failure());
             }

@@ -11,6 +11,9 @@ cd "$(dirname "$0")"
   npm run build
 )
 cargo build --release
+if [ "$(uname)" = Darwin ]; then
+  make -C ../boost build/libpoe2boost.dylib build/standalone
+fi
 
 rm -rf dist
 mkdir dist
@@ -30,10 +33,18 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp target/release/vaalcore "$app/Contents/MacOS/Vaalcore"
 cp -r icons/icon.icns ../LICENSE* "$app/Contents/Resources/"
 rsync -a --exclude '*.map' ../renderer/dist/ "$app/Contents/Resources/page/"
+# The launcher looks for the library in ../Resources
+cp ../boost/build/standalone "$app/Contents/MacOS/start-with-boost"
+cp ../boost/build/libpoe2boost.dylib "$app/Contents/Resources/"
+cp ../boost/LICENSE "$app/Contents/Resources/LICENSES/poe2-mac-boost.txt"
+strip -S "$app/Contents/Resources/libpoe2boost.dylib" # the debug symbols hold paths of this computer
 sed "s/VERSION/$version/" Info.plist > "$app/Contents/Info.plist"
 
 # macOS ties the Accessibility permission to the certificate, and to the exact build for an ad hoc signature
 identity=${SIGN_IDENTITY:-$(security find-identity -v -p codesigning | awk 'NR == 1 && /[0-9A-F]{40}/ { print $2 }')}
+for part in Resources/libpoe2boost.dylib MacOS/start-with-boost; do
+  codesign --force --options runtime --sign "${identity:--}" "$app/Contents/$part"
+done
 codesign --force --options runtime --sign "${identity:--}" "$app"
-codesign --verify --strict "$app"
+codesign --verify --deep --strict "$app"
 echo "Built host/$app $version"
