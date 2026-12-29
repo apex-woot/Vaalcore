@@ -11,7 +11,7 @@ static unsigned long long clock_ns, tick;  // tick: added at each reading
 static int failures;
 #define CHECK(c) do { if (!(c)) { printf("  FAIL %s:%d %s\n       %s\n", __FILE__, __LINE__, #c, line); failures++; } } while (0)
 
-static char line[1024], all[4096];  // the last line, and all since all was emptied
+static char line[1200], all[8192];  // the last line, and all since all was emptied
 void boost_log(const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
@@ -288,6 +288,60 @@ int main(void) {
         CHECK(strstr(all, "command buffers still there") && strstr(all, " at other places; "));
         CHECK(alive(MADE_CB) == PLACES + 20);
         printf("  ok   objects_made_at_many_places\n");
+
+        // The game's GPU memory: 3 textures of one size and 2 of another, 5 buffers and a heap; then what changes.
+        NSMutableArray *res = [NSMutableArray array];
+        void (^gpu_add)(int, gpu_kind_t, long long, unsigned, unsigned) = ^(int count, gpu_kind_t kind, long long mb, unsigned w, unsigned f) {
+            for (int i = 0; i < count; i++) @autoreleasepool {
+                id o = [NSObject new];
+                gpu_made(o, kind, mb << 20, w, w, f);
+                [res addObject:o];
+            }
+        };
+        gpu_add(3, GPU_TEXTURE, 100, 2048, 70);
+        gpu_add(2, GPU_TEXTURE, 40, 1024, 70);
+        gpu_add(1, GPU_TEXTURE, 50, 1024, 80);
+        gpu_add(5, GPU_BUFFER, 3, 0, 0);
+        gpu_add(1, GPU_HEAP, 512, 0, 0);
+        NSMutableArray *inside = [NSMutableArray array];
+        for (int i = 0; i < 3; i++) @autoreleasepool {
+            id o = [NSObject new];
+            gpu_used(o, res.lastObject, 100 << 20);
+            [inside addObject:o];
+        }
+        all[0] = 0;
+        log_gpu();
+        CHECK(strstr(all, "1 heaps 0.50 GB (+0.50, 0.0 min), 0.29 GB of it used by 3 buffers and textures"));
+        CHECK(strstr(all, "6 textures 0.42 GB (+0.42, 0.0 min), 5 buffers 0.01 GB (+0.01, 0.0 min), 1 heaps 0.50 GB (+0.50, 0.0 min)"));
+        CHECK(strstr(all, "boost: the largest: heaps up to 512 MB x1 512 MB (+512, 0.0 min old, 300 MB used), 2048x2048 format 70 x3 300 MB (+300, 0.0 min old), "
+                          "1024x1024 format 70 x2 80 MB (+80, 0.0 min old), 1024x1024 format 80 x1 50 MB (+50, 0.0 min old), buffers up to 4 MB x5 15 MB (+15,"));
+        [res removeObjectsInRange:NSMakeRange(1, 2)];  // 2 of 2048x2048
+        gpu_add(3, GPU_TEXTURE, 40, 1024, 70);
+        [inside removeObjectAtIndex:0];  // the heap stays
+        all[0] = 0;
+        log_gpu();
+        CHECK(strstr(all, "1 heaps 0.50 GB (+0.00, 0.0 min), 0.20 GB of it used by 2 buffers and textures"));
+        [inside removeAllObjects];
+        CHECK(strstr(all, "7 textures 0.34 GB (-0.08, 0.0 min)"));
+        CHECK(strstr(all, "boost: grew the most: 1024x1024 format 70 x5 200 MB (+120, 0.0 min old)boost:") || !strcmp(line, "boost: grew the most: 1024x1024 format 70 x5 200 MB (+120, 0.0 min old)"));
+        os_unfair_lock_lock(&gpu_lk);
+        group_for(GPU_TEXTURE, 2048, 2048, 70)->born -= 600;  // as if made 10 minutes ago
+        os_unfair_lock_unlock(&gpu_lk);
+        all[0] = 0;
+        log_gpu();
+        CHECK(strstr(all, "2048x2048 format 70 x1 100 MB (+0, 10.0 min old)") && !strstr(all, "grew the most"));
+        for (unsigned i = 0; i < GROUPS + 50; i++) gpu_add(1, GPU_TEXTURE, 1, 5000 + i, 1);  // more than there is room for
+        all[0] = 0;
+        log_gpu();
+        CHECK(strstr(all, "0.00 GB of it used by 0 buffers and textures"));
+        CHECK(strstr(all, "569 textures") && strstr(all, "other textures x56 56 MB"));
+        os_unfair_lock_lock(&gpu_lk);
+        group_for(GPU_TEXTURE, 2048, 2048, 70)->born += 600;
+        os_unfair_lock_unlock(&gpu_lk);
+        [res removeAllObjects];
+        log_gpu();
+        CHECK(strstr(line, ": 0 textures 0.00 GB (-0.89, 0.0 min), 0 buffers 0.00 GB (-0.01, 0.0 min), 0 heaps 0.00 GB (-0.50, 0.0 min)"));
+        printf("  ok   gpu_memory_by_size\n");
 
         // 256 MB from malloc, in small and large blocks; 512 MB with a tag; 256 MB with none; and 1 GB never written.
         double ms = 0;

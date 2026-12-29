@@ -69,7 +69,7 @@ compute-test: build/libpoe2boost.dylib build/test/host_compute
 # queue labelled like the game's come out right with the library on (merged, split, proxied) and off.
 build/test/host_kernels: tests/host_kernels.m src/p2c_kernels.h src/p2c_kinds.h | build/test
 	printf '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>com.GGG.PathOfExile2</string></dict></plist>' > $@.plist
-	clang $(ARCH) -Wall -Wextra -Werror -fobjc-arc -Isrc -o $@ tests/host_kernels.m -framework Foundation -framework Metal -framework QuartzCore -Wl,-sectcreate,__TEXT,__info_plist,$@.plist
+	clang $(ARCH) -Wall -Wextra -Werror -fobjc-arc -Isrc -o $@ tests/host_kernels.m -framework Foundation -framework Metal -framework QuartzCore -framework MetalFX -Wl,-sectcreate,__TEXT,__info_plist,$@.plist
 	codesign -f -s - -o runtime --entitlements tests/game-entitlements.plist $@
 
 # The library with its first sample 1 s after launch, for the log's figures.
@@ -105,6 +105,9 @@ passes-test: build/libpoe2boost.dylib build/test/host_kernels build/test/early/l
 	@echo "  uploads on a thread without an autorelease pool:"; build/test/host_kernels pool; \
 	    h=$(CURDIR)/build/test/phome; rm -rf $$h; mkdir -p "$$h/Library/Logs" "$$h/Library/Application Support/poe2-mac-boost"; \
 	    HOME=$$h CFFIXED_USER_HOME=$$h MallocScribble=1 DYLD_INSERT_LIBRARIES=$(CURDIR)/build/libpoe2boost.dylib build/test/host_kernels pool fixed
+	@echo "  MetalFX on a thread without an autorelease pool:"; build/test/host_kernels metalfx; \
+	    h=$(CURDIR)/build/test/phome; rm -rf $$h; mkdir -p "$$h/Library/Logs" "$$h/Library/Application Support/poe2-mac-boost"; \
+	    HOME=$$h CFFIXED_USER_HOME=$$h DYLD_INSERT_LIBRARIES=$(CURDIR)/build/libpoe2boost.dylib build/test/host_kernels metalfx fixed
 	@h=$(CURDIR)/build/test/hhome; rm -rf $$h; mkdir -p "$$h/Library/Logs" "$$h/Library/Application Support/poe2-mac-boost"; echo "  the log's figures:"; \
 	    HOME=$$h CFFIXED_USER_HOME=$$h DYLD_INSERT_LIBRARIES=$(CURDIR)/build/test/early/libpoe2boost.dylib build/test/host_kernels health
 

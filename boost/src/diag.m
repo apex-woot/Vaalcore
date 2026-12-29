@@ -301,8 +301,130 @@ static void h_present_d(id d, SEL s, CFTimeInterval t) {
 // The calls that make a pipeline or a texture, counted. Of the many Metal has, these are the ones the game's code makes.
 typedef id (*pipeline_fn)(id, SEL, id, NSError **) BOOST_RETAINED;
 typedef id (*texture_fn)(id, SEL, MTLTextureDescriptor *) BOOST_RETAINED;
-static IMP o_render_pipeline, o_compute_pipeline, o_texture, o_heap_texture;
+static IMP o_render_pipeline, o_compute_pipeline, o_texture, o_heap_texture, o_buffer, o_heap, o_heap_buffer, o_heap_buffer_at;
 #define ORIG(o) __atomic_load_n(&(o), __ATOMIC_ACQUIRE)
+
+// ---- The game's GPU memory by what it is ------------------------------------------------------------------------------
+
+// Textures by size and format, buffers and heaps by their size up to a power of two. Counted as they are made and as they
+// go. What is made in a heap is part of the heap, and counts as what is used of it.
+typedef enum { GPU_TEXTURE, GPU_BUFFER, GPU_HEAP, GPU_KINDS } gpu_kind_t;
+enum { GROUPS = 512, GROUPS_SHOWN = 6 };
+typedef struct {
+    gpu_kind_t kind;
+    unsigned w, h, format;  // a buffer or heap: w its size in KB, up to a power of two
+    long n;
+    long long bytes, last_bytes;  // last_bytes: at the last line
+    double born;                  // the times they were made, added up
+    long used_n;                  // heaps: what was made in them
+    long long used;
+    bool taken;
+} group_t;
+static os_unfair_lock gpu_lk = OS_UNFAIR_LOCK_INIT;
+static group_t groups[GPU_KINDS + GROUPS];  // the first GPU_KINDS: sizes that don't fit in the others
+static int n_groups;
+
+@interface BoostSized : NSObject {
+@public
+    group_t *group;
+    long long bytes;
+    double born;
+    bool in_heap;  // group is its heap's
+}
+@end
+@implementation BoostSized
+- (void)dealloc {
+    os_unfair_lock_lock(&gpu_lk);
+    if (in_heap) group->used_n--, group->used -= bytes;
+    else group->n--, group->bytes -= bytes, group->born -= born;
+    os_unfair_lock_unlock(&gpu_lk);
+}
+@end
+static group_t *group_for(gpu_kind_t kind, unsigned w, unsigned h, unsigned format) {  // with gpu_lk
+    for (unsigned i = ((w * 31 + h) * 31 + format) * 31 + kind;; i++) {
+        group_t *g = &groups[GPU_KINDS + i % GROUPS];
+        if (!g->taken) {
+            if (n_groups == GROUPS - 1) g = &groups[kind], g->kind = kind;  // one stays free, for this loop to end
+            else n_groups++, *g = (group_t){.kind = kind, .w = w, .h = h, .format = format, .taken = true};
+            return g;
+        }
+        if (g->kind == kind && g->w == w && g->h == h && g->format == format) return g;
+    }
+}
+static const void *K_SIZED = &K_SIZED;
+static void gpu_made(id made, gpu_kind_t kind, long long bytes, unsigned w, unsigned h, unsigned format) {
+    if (!made) return;
+    BoostSized *s = [BoostSized new];
+    s->bytes = bytes, s->born = CACurrentMediaTime();
+    if (kind != GPU_TEXTURE)
+        for (w = 1; (long long)w << 10 < bytes && w < 1u << 31; w *= 2) {}
+    os_unfair_lock_lock(&gpu_lk);
+    s->group = group_for(kind, w, h, format);
+    s->group->n++, s->group->bytes += bytes, s->group->born += s->born;
+    os_unfair_lock_unlock(&gpu_lk);
+    objc_setAssociatedObject(made, K_SIZED, s, OBJC_ASSOCIATION_RETAIN_NONATOMIC);  // reading an atomic one would autorelease it
+}
+static void gpu_used(id made, id heap, long long bytes) {
+    __unsafe_unretained BoostSized *of = objc_getAssociatedObject(heap, K_SIZED);
+    if (!made || !of) return;
+    BoostSized *s = [BoostSized new];
+    s->group = of->group, s->bytes = bytes, s->in_heap = true;
+    os_unfair_lock_lock(&gpu_lk);
+    s->group->used_n++, s->group->used += bytes;
+    os_unfair_lock_unlock(&gpu_lk);
+    objc_setAssociatedObject(made, K_SIZED, s, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+static int by_bytes(const void *a, const void *b) {
+    const long long x = ((const group_t *)a)->bytes, y = ((const group_t *)b)->bytes;
+    return x < y ? 1 : x > y ? -1 : 0;
+}
+static int by_growth(const void *a, const void *b) {
+    const group_t *x = a, *y = b;
+    const long long p = x->bytes - x->last_bytes, q = y->bytes - y->last_bytes;
+    return p < q ? 1 : p > q ? -1 : 0;
+}
+static void log_groups(const char *what, const group_t *g, int n, bool grown, double now) {
+    char out[900] = "";
+    for (int i = 0; i < n && i < GROUPS_SHOWN; i++) {
+        const long long more = g[i].bytes - g[i].last_bytes;
+        if ((grown ? more : g[i].bytes) < 8 << 20) break;
+        char name[64], used[32] = "";
+        if (!g[i].w) strlcpy(name, g[i].kind == GPU_TEXTURE ? "other textures" : "others", sizeof name);
+        else if (g[i].kind == GPU_TEXTURE) snprintf(name, sizeof name, "%ux%u format %u", g[i].w, g[i].h, g[i].format);
+        else snprintf(name, sizeof name, "%s up to %u %s", g[i].kind == GPU_BUFFER ? "buffers" : "heaps", g[i].w < 1024 ? g[i].w : g[i].w / 1024, g[i].w < 1024 ? "KB" : "MB");
+        if (g[i].kind == GPU_HEAP) snprintf(used, sizeof used, ", %.0f MB used", g[i].used / 1048576.0);
+        const size_t at = strlen(out);
+        snprintf(out + at, sizeof out - at, "%s%s x%ld %.0f MB (%+.0f, %.1f min old%s)", i ? ", " : "", name, g[i].n, g[i].bytes / 1048576.0,
+                 more / 1048576.0, g[i].n ? (now - g[i].born / g[i].n) / 60 : 0, used);
+    }
+    if (out[0]) boost_log("boost: %s: %s", what, out);
+}
+static void log_gpu(void) {
+    static group_t now[GPU_KINDS + GROUPS];  // one thread at a time: the health timer's
+    os_unfair_lock_lock(&gpu_lk);
+    memcpy(now, groups, sizeof now);
+    for (int i = 0; i < GPU_KINDS + GROUPS; i++) groups[i].last_bytes = groups[i].bytes;
+    os_unfair_lock_unlock(&gpu_lk);
+    const double t = CACurrentMediaTime();
+    struct { long n; double bytes, last, born; } sum[GPU_KINDS] = {0};
+    long used_n = 0;
+    double used = 0;
+    for (int i = 0; i < GPU_KINDS + GROUPS; i++) {
+        const group_t *g = &now[i];
+        sum[g->kind].n += g->n, sum[g->kind].bytes += g->bytes, sum[g->kind].last += g->last_bytes, sum[g->kind].born += g->born;
+        used_n += g->used_n, used += g->used;
+    }
+#define SUM(k) sum[k].n, sum[k].bytes / 1073741824, (sum[k].bytes - sum[k].last) / 1073741824, sum[k].n ? (t - sum[k].born / sum[k].n) / 60 : 0
+    boost_log("boost: the game's GPU memory, with the change since the last line and the mean age: %ld textures %.2f GB (%+.2f, %.1f min), "
+              "%ld buffers %.2f GB (%+.2f, %.1f min), %ld heaps %.2f GB (%+.2f, %.1f min), %.2f GB of it used by %ld buffers and textures",
+              SUM(GPU_TEXTURE), SUM(GPU_BUFFER), SUM(GPU_HEAP), used / 1073741824, used_n);
+#undef SUM
+    qsort(now, GPU_KINDS + GROUPS, sizeof *now, by_bytes);
+    log_groups("the largest", now, GPU_KINDS + GROUPS, false, t);
+    qsort(now, GPU_KINDS + GROUPS, sizeof *now, by_growth);
+    log_groups("grew the most", now, GPU_KINDS + GROUPS, true, t);
+}
+
 BOOST_RETAINED static id h_render_pipeline(id d, SEL s, MTLRenderPipelineDescriptor *p, NSError **e) {
     diag_count(&made_pipelines);
     return ((pipeline_fn)ORIG(o_render_pipeline))(d, s, p, e);
@@ -313,11 +435,38 @@ BOOST_RETAINED static id h_compute_pipeline(id d, SEL s, id<MTLFunction> f, NSEr
 }
 BOOST_RETAINED static id h_texture(id d, SEL s, MTLTextureDescriptor *t) {
     diag_count(&made_textures);
-    return ((texture_fn)ORIG(o_texture))(d, s, t);
+    id<MTLTexture> x = ((texture_fn)ORIG(o_texture))(d, s, t);
+    gpu_made(x, GPU_TEXTURE, x.allocatedSize, (unsigned)t.width, (unsigned)t.height, (unsigned)t.pixelFormat);
+    return x;
+}
+typedef id (*buffer_fn)(id, SEL, NSUInteger, MTLResourceOptions) BOOST_RETAINED;
+typedef id (*heap_fn)(id, SEL, MTLHeapDescriptor *) BOOST_RETAINED;
+BOOST_RETAINED static id h_buffer(id d, SEL s, NSUInteger n, MTLResourceOptions o) {
+    id<MTLBuffer> x = ((buffer_fn)ORIG(o_buffer))(d, s, n, o);
+    gpu_made(x, GPU_BUFFER, x.allocatedSize, 0, 0, 0);
+    return x;
+}
+BOOST_RETAINED static id h_heap(id d, SEL s, MTLHeapDescriptor *p) {
+    id<MTLHeap> x = ((heap_fn)ORIG(o_heap))(d, s, p);
+    gpu_made(x, GPU_HEAP, x.size, 0, 0, 0);
+    return x;
 }
 BOOST_RETAINED static id h_heap_texture(id h, SEL s, MTLTextureDescriptor *t) {
     diag_count(&made_textures);
-    return ((texture_fn)ORIG(o_heap_texture))(h, s, t);
+    id<MTLTexture> x = ((texture_fn)ORIG(o_heap_texture))(h, s, t);
+    gpu_used(x, h, x.allocatedSize);
+    return x;
+}
+typedef id (*buffer_at_fn)(id, SEL, NSUInteger, MTLResourceOptions, NSUInteger) BOOST_RETAINED;
+BOOST_RETAINED static id h_heap_buffer(id h, SEL s, NSUInteger n, MTLResourceOptions o) {
+    id<MTLBuffer> x = ((buffer_fn)ORIG(o_heap_buffer))(h, s, n, o);
+    gpu_used(x, h, x.allocatedSize);
+    return x;
+}
+BOOST_RETAINED static id h_heap_buffer_at(id h, SEL s, NSUInteger n, MTLResourceOptions o, NSUInteger at) {
+    id<MTLBuffer> x = ((buffer_at_fn)ORIG(o_heap_buffer_at))(h, s, n, o, at);
+    gpu_used(x, h, x.allocatedSize);
+    return x;
 }
 static void count_making(id<MTLDevice> dev) {
     Class c = [(id)dev class];
@@ -327,7 +476,12 @@ static void count_making(id<MTLDevice> dev) {
     MTLHeapDescriptor *hd = [MTLHeapDescriptor new];  // a throwaway heap, for its class
     hd.size = 16384;
     hd.storageMode = MTLStorageModePrivate;
-    boost_swap([(id)[dev newHeapWithDescriptor:hd] class], @selector(newTextureWithDescriptor:), (IMP)h_heap_texture, &o_heap_texture);
+    Class hc = [(id)[dev newHeapWithDescriptor:hd] class];
+    boost_swap(hc, @selector(newTextureWithDescriptor:), (IMP)h_heap_texture, &o_heap_texture);
+    boost_swap(hc, @selector(newBufferWithLength:options:), (IMP)h_heap_buffer, &o_heap_buffer);
+    boost_swap(hc, @selector(newBufferWithLength:options:offset:), (IMP)h_heap_buffer_at, &o_heap_buffer_at);
+    boost_swap(c, @selector(newBufferWithLength:options:), (IMP)h_buffer, &o_buffer);
+    boost_swap(c, @selector(newHeapWithDescriptor:), (IMP)h_heap, &o_heap);
 }
 
 // ---- The game's Metal objects that stay -----------------------------------------------------------------------------
@@ -741,6 +895,7 @@ static void sample_and_log(void) {
         log_window();
         dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
             log_footprint();
+            log_gpu();
             log_stay();
         });
         prev_snap = s1;

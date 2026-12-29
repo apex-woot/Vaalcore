@@ -150,6 +150,11 @@ wait for the next, and ones the game drops without committing count too. This re
 the three places where it makes a command buffer it retains it at once, and it uses a blit encoder only until it ends it. The
 label the game makes for each upload is a string of its own and still stays, some tens of bytes a frame.
 
+**MetalFX** (`src/metal.m`, always on). The game calls MetalFX's `encodeToCommandBuffer:` on worker threads that have no
+autorelease pool, so what MetalFX leaves to the caller's pool stays until the game quits: a blit encoder for every upscale
+at the least. Boost runs the call in a pool of its own, for every MetalFX class that has the method. The method returns
+nothing, so nothing in that pool is the game's.
+
 ## Game builds
 
 The library hashes the game's executable (SHA-256, off the main thread) and compares it with a list compiled into it
@@ -213,6 +218,15 @@ which GPU time is measured.
   0.90 GB, ... (9120 regions in 70.0 ms)`: the graphics memory macOS charges the game for, then the 6 largest kinds of memory by the tag of their
   region, as `vmmap` shows them. No tag is memory the game maps itself. Memory shared with the GPU can count in more than one
   region, so the tags need not add up to the footprint. A background thread measures this, and the line says how long it took.
+- `the game's GPU memory, with the change since the last line and the mean age: 5200 textures 3.10 GB (+0.40, 12.0 min), 900
+  buffers 1.20 GB (+0.02, 25.0 min), 12 heaps 0.50 GB (+0.00, 30.1 min), 0.20 GB of it used by 900 buffers and textures`:
+  the textures, buffers and heaps that exist, counted as they are made and as they go. Those made in a heap count as part
+  of the heap, and as what is used of it: a heap keeps its whole size while one of them lives. The calls counted are the
+  ones the game's code makes, so what other calls make is missing: compare the sum with `Metal` in the memory line.
+- `the largest: 2048x2048 format 70 x310 1650 MB (+210, 9.5 min old), buffers up to 64 MB x8 512 MB (+0, 30.0 min old), ...`
+  and `grew the most: ...`: the 6 largest groups and the 6 that grew the most since the line before, from 8 MB. Textures
+  are grouped by size and pixel format (the number of the `MTLPixelFormat`), buffers and heaps by size up to a power of two.
+  A group that grows while its mean age rises by 5 minutes a line keeps what it has: nothing in it goes.
 - `46400 command buffers still there 10 s or more after use, made on thread main (259) at Path of Exile 2+0x3605f44 < Path of
   Exile 2+0x361c4b4 < ...; references to one: 1`: the game's command buffers, blit encoders and drawables that stay long
   after they were committed or made, by thread and by the calls that made them, newest call first, as offsets in the file.
@@ -228,7 +242,7 @@ together, after merging and without small passes run as compute.
 **Cost.** Frames are counted and timed on every present (one lock, no allocation, and two calls to the kernel for the page counts, about 1 µs a frame together). GPU time and errors need a completion handler on each
 command buffer, which costs the game's render thread about 0.5 µs per command buffer, so they are only measured for 10 seconds
 before each health line, about 3% of the time: on average well under 0.01% of a frame. Nothing is allocated on the GPU.
-The log adds about 5 KB at launch and about 2 KB per 5 minutes; past 512 KB it is renamed to `poe2-mac-boost.old.log` at
+The log adds about 5 KB at launch and about 3 KB per 5 minutes; past 512 KB it is renamed to `poe2-mac-boost.old.log` at
 the next launch and starts over, so the two never take more than about 1 MB.
 
 ## What it never touches

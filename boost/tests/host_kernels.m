@@ -15,10 +15,13 @@
 //                         Last, that nothing the library made waits for the caller's autorelease pool or command buffer.
 //   host_kernels pool     uploads on a thread without an autorelease pool, as the game's: each command buffer and blit encoder
 //                         stays. With a second argument, with the library: at most 16 do, and none goes too early.
+//   host_kernels metalfx  a MetalFX scaler encoding on a thread without a pool: what it makes stays. With a second argument,
+//                         with the library: nothing does.
 //   host_kernels health   with a library whose first sample starts after 1 s: presents frames with a known set of passes,
 //                         one of them slow, keeps a known set of objects, and checks the figures in the log.
 #import <Foundation/Foundation.h>
 #import <Metal/Metal.h>
+#import <MetalFX/MetalFX.h>
 #import <objc/message.h>
 #import <objc/runtime.h>
 #include <dlfcn.h>
@@ -838,6 +841,75 @@ static int pool(id<MTLDevice> dev, bool fixed) {
     return failures ? 1 : 0;
 }
 
+// The game's upscaling: on a thread without a pool, and through objc_msgSend.
+// MetalFX's encoders are counted as they end, so that it is still MetalFX that asks for them.
+static IMP o_blit_end;
+static void w_blit_end(id e, SEL s) {
+    count_gone((__bridge void *)e, 1);
+    ((void (*)(id, SEL))o_blit_end)(e, s);
+}
+enum { SCALES = 60 };
+typedef struct { void *queue, *scaler; long stay; } scale_t;
+static void *scale_thread(void *arg) {
+    scale_t *w = arg;
+    for (int i = 0; i < SCALES; i++) {
+        void *cb;
+        @autoreleasepool { cb = (void *)CFBridgingRetain([(__bridge id<MTLCommandQueue>)w->queue commandBuffer]); }
+        SEND(void, NSUInteger)(w->scaler, @selector(setInputContentWidth:), 200 + i % 8);
+        SEND(void, void *)(w->scaler, @selector(encodeToCommandBuffer:), cb);
+        @autoreleasepool {
+            [(__bridge id<MTLCommandBuffer>)cb commit];
+            [(__bridge id<MTLCommandBuffer>)cb waitUntilCompleted];
+            if (((__bridge id<MTLCommandBuffer>)cb).status != MTLCommandBufferStatusCompleted) wrong++;
+        }
+        CFRelease(cb);
+    }
+    usleep(200000);
+    w->stay = live[1];
+    return NULL;
+}
+static int metalfx(id<MTLDevice> dev, bool fixed) {
+    alarm(60);
+    CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.5, false);
+    if (![MTLFXTemporalScalerDescriptor supportsDevice:dev]) { printf("  ok   no MetalFX on this Mac: skipped\n"); return 0; }
+    MTLFXTemporalScalerDescriptor *d = [MTLFXTemporalScalerDescriptor new];
+    d.inputWidth = d.inputHeight = 256, d.outputWidth = d.outputHeight = 512;
+    d.colorTextureFormat = d.outputTextureFormat = MTLPixelFormatRGBA16Float;
+    d.depthTextureFormat = MTLPixelFormatDepth32Float, d.motionTextureFormat = MTLPixelFormatRG16Float;
+    d.inputContentPropertiesEnabled = YES;
+    d.inputContentMinScale = 1, d.inputContentMaxScale = 3;
+    id<MTLFXTemporalScaler> s = [d newTemporalScalerWithDevice:dev];
+    check(s != nil, "a temporal scaler");
+    id<MTLTexture> (^tex)(MTLPixelFormat, NSUInteger, MTLTextureUsage) = ^(MTLPixelFormat f, NSUInteger n, MTLTextureUsage u) {
+        MTLTextureDescriptor *t = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:f width:n height:n mipmapped:NO];
+        t.usage = u;
+        t.storageMode = MTLStorageModePrivate;
+        return [dev newTextureWithDescriptor:t];
+    };
+    s.colorTexture = tex(MTLPixelFormatRGBA16Float, 256, s.colorTextureUsage);
+    s.depthTexture = tex(MTLPixelFormatDepth32Float, 256, s.depthTextureUsage | MTLTextureUsageRenderTarget);
+    s.motionTexture = tex(MTLPixelFormatRG16Float, 256, s.motionTextureUsage);
+    s.outputTexture = tex(MTLPixelFormatRGBA16Float, 512, s.outputTextureUsage);
+    s.inputContentHeight = 200;
+    id<MTLCommandQueue> q = [dev newCommandQueue];
+    q.label = @"Engine Command Queue";
+    @autoreleasepool {
+        id<MTLBlitCommandEncoder> e = [[q commandBuffer] blitCommandEncoder];
+        [e endEncoding];
+        Method m = class_getInstanceMethod([(id)e class], @selector(endEncoding));
+        o_blit_end = method_setImplementation(m, (IMP)w_blit_end);
+    }
+    scale_t w = {(__bridge void *)q, (__bridge void *)s, 0};
+    pthread_t t;
+    pthread_create(&t, NULL, scale_thread, &w);
+    pthread_join(t, NULL);
+    printf("       after %d frames: %ld of MetalFX's blit encoders alive\n", SCALES, w.stay);
+    check(!wrong, "every frame encoded without an error");
+    if (fixed) check(w.stay == 0, "with boost none stays");
+    else check(w.stay >= SCALES, "without boost every one stays");
+    return failures ? 1 : 0;
+}
+
 static _Atomic int size_asked;  // how often a texture was asked its size in memory
 static IMP o_size;
 static NSUInteger w_size(id t, SEL s) { size_asked++; return ((NSUInteger (*)(id, SEL))o_size)(t, s); }
@@ -856,6 +928,8 @@ static int health(id<MTLDevice> dev) {
     hd.size = 1 << 20;
     hd.storageMode = MTLStorageModePrivate;
     id<MTLHeap> heap = [dev newHeapWithDescriptor:hd];
+    hd.type = MTLHeapTypePlacement;
+    id<MTLHeap> placed = [dev newHeapWithDescriptor:hd];
     CAMetalLayer *layer = [CAMetalLayer layer];
     layer.device = dev;
     layer.drawableSize = CGSizeMake(256, 128);
@@ -875,6 +949,11 @@ static int health(id<MTLDevice> dev) {
     td.storageMode = MTLStorageModePrivate;
     id<MTLTexture> tiny[2] = {[dev newTextureWithDescriptor:td], [dev newTextureWithDescriptor:td]};
     NSMutableArray *kept = [NSMutableArray new];
+    for (int i = 0; i < 3; i++) {  // 6 in heaps, 4 stay
+        id b = [heap newBufferWithLength:4096 options:MTLResourceStorageModePrivate];
+        id p = [placed newBufferWithLength:4096 options:MTLResourceStorageModePrivate offset:i << 16];
+        if (i) [kept addObjectsFromArray:@[b, p]];
+    }
     id<MTLBuffer> none = [dev newBufferWithLength:256 options:0];
     id (^never)(void) = ^{
         id<MTLCommandBuffer> cb = [q commandBuffer];
@@ -965,13 +1044,16 @@ static int health(id<MTLDevice> dev) {
                       &foot, &comp, &metal, &tex, &mb, &views, &alive, &states, &open, &gpu, &small) == 11, "the memory line");
     check(foot > 0 && comp >= 0 && gpu >= 0 && gpu <= 9, "its sizes, and at most 9 command buffers on the GPU");
     check(tex == 2 && views == 2 && fabs(mb - 2 * one / 1048576.0) < 0.051, "2 textures kept for 2 views, after a fourth pushed out the first two");
-    check(size_asked == 4, "each was asked its size once, not for the log");
+    check(size_asked == 4 + 8, "each was asked its size once, not for the log, and each of the 8 made since once more");
     check(open == 4 && alive >= 16 + 4 && alive <= 16 + 16 && states == alive && small == 1, "4 command buffers never committed, 12 finished ones kept, at most 16 held, 1 small pass");
     s = strstr(l, "still there");
     check(s && strstr(l, "boost: 12 command buffers still there 2 s or more after use, made on thread main (") && strstr(s, ") at host_kernels+0x") && !strstr(s + 1, "still there"),
           "the 12 kept ones, by where they were made, and nothing else");
     s = strstr(l, "footprint by use: graphics ");
     check(s && strstr(s, "by tag: "), "the footprint by use");
+    s = strstr(l, "the game's GPU memory");
+    check(s && strstr(s, " textures ") && strstr(s, ", 1 buffers ") && strstr(s, ", 2 heaps ") && strstr(s, " used by 4 buffers and textures"),
+          "the GPU memory by kind: the buffer, the heaps, and what is left in them");
     (void)kept;
     return failures ? 1 : 0;
 }
@@ -984,6 +1066,7 @@ int main(int argc, char **argv) {
         if (!strcmp(argv[1], "kernels")) return kernels(dev);
         splits = argc > 3 && !strcmp(argv[3], "split");
         if (!strcmp(argv[1], "health")) return health(dev);
+        if (!strcmp(argv[1], "metalfx")) return metalfx(dev, argc > 2);
         if (!strcmp(argv[1], "pool")) return pool(dev, argc > 2);
         if (!strcmp(argv[1], "passes")) return passes(dev, argc > 2 ? argv[2] : NULL);
         return 2;
