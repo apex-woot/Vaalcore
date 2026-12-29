@@ -116,6 +116,12 @@ function itemText(item: ParsedItem): string {
     : rawText;
 }
 
+/** Returns the data without tags, since text of another player must not end it. */
+function plainText(data: string): string {
+  // The app puts hair spaces around the decimal point
+  return data.replaceAll("\u200A", "").replaceAll("<", "&lt;");
+}
+
 /** Returns the text for the AI program, of which the last message is the open question. */
 export function promptText(data: DataPart[], messages: Message[]): string {
   const parts = data
@@ -126,8 +132,7 @@ export function promptText(data: DataPart[], messages: Message[]): string {
   );
   const question = said.pop() ?? "";
   return [
-    // The text of an item cannot end the data early. The app puts hair spaces around the decimal point
-    `<data>\n${parts.join("\n\n").replaceAll(/<\/?data>|\u200A/g, "")}\n</data>`,
+    `<data>\n${plainText(parts.join("\n\n"))}\n</data>`,
     said.length && `The conversation so far:\n${said.join("\n\n")}`,
     `Answer this:\n${question}`,
   ]
