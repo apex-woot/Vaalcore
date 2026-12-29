@@ -20,8 +20,8 @@ a data tool and a docs site:
   clipboard, the game's config and client log, the HTTP proxy to the trade sites, auto update and the tray.
 - `host/`: a Rust program that does the work of `main/` without Electron, for macOS, Windows and Linux
   ([host/README.md](host/README.md)). A change to a message or a route of `main/` changes it too.
-- `boost/`: a copy of PoE2 Mac Boost, which `host/package.sh` builds into the Mac app. Never edit it here: change its own
-  repo and pull the change ([ADR-0017](docs/dev/adr/ADR-0017-boost-is-part-of-the-mac-app.md)).
+- `boost/`: the source of PoE2 Mac Boost, which `host/package.sh` builds into the Mac app. Change it here
+  ([ADR-0017](docs/dev/adr/ADR-0017-boost-is-part-of-the-mac-app.md)).
 - `renderer/`: the Vue 3, Vite and Tailwind UI in the overlay. `src/parser/` turns copied item text into a
   `ParsedItem`, `src/web/` holds the widgets and the trade queries, and `src/assets/data/` loads the game data.
 - `ipc/`: types shared by both processes: `HostConfig`, `ShortcutAction` and the `IpcEvent` union.

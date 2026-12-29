@@ -12,9 +12,8 @@ the client from the game's own site. As a separate app, it is a second thing to 
 
 ## Decision
 
-**1. `boost/` holds the source of the fork, added with `git subtree add --squash`.** The folder is never edited here. A
-change is made in the fork and comes in with `git subtree pull --prefix boost --squash`. Reason: a checkout has all the
-code that the app is built from, and each update is one commit that can be read and reverted.
+**1. `boost/` holds the source of Boost, and changes to it are made there.** The code came from the fork. Reason: a
+checkout has all the code that the app is built from, and a change to Boost is a commit in this repo.
 
 **2. `host/package.sh` builds the library and the launcher on a Mac and puts them in `Vaalcore.app`.** The build fails
 when one of them does not build. Both get the same signature as the app. The build does not use the installer or the
@@ -35,7 +34,7 @@ traffic, and shows nothing that the game hides, but that is no permission.
 an app under the AGPL v3 ([ADR-0002](ADR-0002-agpl-with-mit-notice.md)).
 
 **6. The repo's own rules do not apply to `boost/`.** The pre-commit hooks and the checks of `scripts/` skip it. Reason:
-a change to follow them would conflict with each update.
+the code came from another project and does not follow them.
 
 ## Consequences
 
@@ -44,8 +43,8 @@ a change to follow them would conflict with each update.
   the game starts without Boost. No real update of the game has tested this yet.
 - A new `Vaalcore.app` in place of the old one does not touch a running game, since the system keeps the old file for
   it. A copy that writes into the old library file can crash the game, so the docs say to quit the game first.
-- The library is only for Apple silicon. An update of the game can stop a part of Boost, and then the fix comes from the
-  fork.
+- The library is only for Apple silicon. An update of the game can stop a part of Boost, and then the fix is made in
+  `boost/`.
 - The Electron app does not have Boost.
 - A link in a markdown file to a file in `boost/` fails the link check. Write the path as code, or link to GitHub.
 
@@ -56,8 +55,8 @@ a change to follow them would conflict with each update.
 - **A download of a built library in `package.sh`.** The app would hold a program that nobody can check against its
   source.
 - **A menu item that opens a separate app.** The user must still build, install and update two apps.
-- **Rust code in the host for the launcher.** The C launcher is tested in the fork, and a second one would need the same
-  fixes twice.
+- **Rust code in the host for the launcher.** The C launcher has its tests in `boost/tests/`, and a second one would
+  need the same fixes twice.
 
 ## Related
 

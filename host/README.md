@@ -47,10 +47,9 @@ starts the game with Boost by itself.
 - The game keeps running when you quit Vaalcore. Quit the game before you replace or move `Vaalcore.app`. If the game
   restarts after an update and the library is no longer at its place, it starts without Boost.
 
-The code in `boost/` is a copy of [poe2-mac-boost-standalone](https://github.com/apex-woot/poe2-mac-boost-standalone),
-a fork of [PoE2 Mac Boost](https://github.com/Hoipang/poe2-mac-boost) by Hoipang under the MIT License. Change it there
-and get the change with `git subtree pull --prefix boost --squash <repo> standalone`
-([ADR-0017](../docs/dev/adr/ADR-0017-boost-is-part-of-the-mac-app.md)).
+The code in `boost/` came from [poe2-mac-boost-standalone](https://github.com/apex-woot/poe2-mac-boost-standalone),
+a fork of [PoE2 Mac Boost](https://github.com/Hoipang/poe2-mac-boost) by Hoipang under the MIT License. Change it in
+`boost/` ([ADR-0017](../docs/dev/adr/ADR-0017-boost-is-part-of-the-mac-app.md)).
 
 ## Start with the game
 
