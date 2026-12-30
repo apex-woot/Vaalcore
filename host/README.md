@@ -14,7 +14,8 @@ host/package.sh
 ```
 
 It writes `host/dist/Vaalcore.app` on a Mac and the folder `host/dist/Vaalcore` elsewhere. Each system builds its own
-package. `cargo test` in `host/` runs the tests.
+package. `cargo test` in `host/` runs the tests. The version in `Cargo.toml` is only for this app, so it can differ from
+the one in `main/package.json`.
 
 ## First start on a Mac
 

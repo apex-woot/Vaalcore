@@ -306,13 +306,6 @@ pub mod tests {
     }
 
     #[test]
-    fn has_the_version_of_the_page() {
-        let package = include_str!("../../main/package.json");
-        let package: Value = serde_json::from_str(package).unwrap();
-        assert_eq!(package["version"], env!("CARGO_PKG_VERSION"));
-    }
-
-    #[test]
     fn keeps_files_inside_their_folder() {
         let folder = Path::new("/page");
         assert_eq!(file_inside(folder, "/data/en/a.js"), Some(PathBuf::from("/page/data/en/a.js")));
