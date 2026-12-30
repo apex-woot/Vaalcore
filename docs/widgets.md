@@ -132,6 +132,7 @@ You need your own Claude or ChatGPT account, and its program on your computer:
 
 - **Claude.** Install [Claude Code](https://claude.com/claude-code), run `claude` in a terminal and sign in.
 - **ChatGPT.** Install the [Codex CLI](https://github.com/openai/codex), run `codex` in a terminal and sign in.
+  Vaalcore always asks the model `gpt-6.1-terra`, so your account needs access to it.
 
 Vaalcore starts that program for each question. The account that the program is signed in to pays for it: a question
 counts toward the limits of a plan, and costs money with an API account. Vaalcore does not see your login. The

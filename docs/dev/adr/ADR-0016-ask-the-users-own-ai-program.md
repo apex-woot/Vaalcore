@@ -20,10 +20,10 @@ for other work does not pay in place of that account. Reason: the login stays wi
 none of the user's own instructions, and it runs in an empty folder that the host then deletes. Reason: the text of an
 item and of a web page can hold instructions, and they must not reach the user's files.
 
-**3. A question sends only what the chat needs:** the instructions, the text of the item, the league, the prices and
-the listings on the screen, the crafting data of the app, and the messages of this chat. The names of sellers and
-characters are not in it, since those players did not agree to it. The program sends the question to Anthropic
-(Claude) or OpenAI (ChatGPT).
+**3. A question sends only what the chat needs:** the instructions with the league and today's date, the text of the
+item, the prices and the listings on the screen, the crafting data of the app, and the messages of this chat. The
+names of sellers and characters are not in it, since those players did not agree to it. The program sends the question
+to Anthropic (Claude) or OpenAI (ChatGPT).
 
 **4. Nothing is asked without a click or `Enter`, and nothing is kept.** The chat is only in memory. The log has the
 name of the program and a short reason for a failure, never the question, the answer or the item.
@@ -37,6 +37,8 @@ app has no code that starts the program.
 - The flags in `assistant.rs` belong to the programs, and a new version can change them. Codex stops with an error
   when it does not know a feature that a flag turns off. After an update of a program, ask it to list its tools with
   the ignored test `asks_a_real_program`.
+- `assistant.rs` sets the ChatGPT model, `gpt-6.1-terra` in Fast mode, for a faster answer than from the default model
+  of Codex. An account without that model gets an error. Change the name there when OpenAI retires the model.
 - Codex still offers the model a tool that edits files, `apply_patch`. The read-only sandbox refuses each edit.
 - One question runs at a time, and the newest one wins. The page gives each question a higher id than the last, so the
   host needs only the lowest id that may still run, and the requests can arrive in any order.

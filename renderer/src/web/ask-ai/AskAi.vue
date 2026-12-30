@@ -186,10 +186,10 @@ async function send(messages: Message[], signal: AbortSignal) {
         return null;
       })
     : null;
-  const data = [...itemData(item, league, craft, translate), ...more];
+  const data = [...itemData(item, craft, translate), ...more];
   const question = {
     provider: to,
-    system: systemText(AppConfig().language),
+    system: systemText(AppConfig().language, league),
     prompt: promptText(data, messages),
   };
   return await ask(question, signal);

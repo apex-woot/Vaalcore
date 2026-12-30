@@ -19,11 +19,23 @@ type Translate = (key: string, args?: unknown[]) => string;
 export type DataPart = [heading: string, text: string | undefined];
 
 /** Returns the instructions, on one line, since a `.cmd` program on Windows takes no line break in an argument. */
-export function systemText(language: Config["language"]): string {
+export function systemText(
+  language: Config["language"],
+  league: string | undefined,
+): string {
   const name = new Intl.DisplayNames(["en"], { type: "language" }).of(language);
+  const today = new Date().toLocaleDateString("en", { dateStyle: "long" });
   return [
     "You help a player of Path of Exile 2 in a small chat window over the game.",
     "The game is Path of Exile 2, never Path of Exile 1, whose items, currencies and crafting are different.",
+    ...(league
+      ? [
+          `The player's league is ${league}.`,
+          "Questions about prices, the patch or league mechanics are about that league.",
+          "Use the name of the league in web searches.",
+        ]
+      : []),
+    `Today is ${today}, and your own knowledge of the game is older.`,
     `Answer in ${name}.`,
     "Answer first, in at most 120 words, unless the player asks for more.",
     "Write short paragraphs, bullet lists with - and **bold** words, and no headings, tables, links or code.",
@@ -35,15 +47,12 @@ export function systemText(language: Config["language"]): string {
   ].join(" ");
 }
 
-function ratesText(league: string | undefined): string {
+function ratesText(): string | undefined {
   const { xchgRate, xchgRateCurrency } = usePoeninja();
   const rate = xchgRate.value;
-  return [
-    `League: ${league ?? "unknown"}`,
-    rate && `1 Divine Orb = ${Math.round(rate)} ${xchgRateCurrency.value?.ref}`,
-  ]
-    .filter(Boolean)
-    .join("\n");
+  return rate
+    ? `1 Divine Orb = ${Math.round(rate)} ${xchgRateCurrency.value?.ref}`
+    : undefined;
 }
 
 function ninjaText(item: ParsedItem): string | undefined {
@@ -92,13 +101,12 @@ function craftText(
 /** Returns what the app has loaded about the item at this moment. */
 export function itemData(
   item: ParsedItem,
-  league: string | undefined,
   craft: CraftData | null,
   t: Translate,
 ): DataPart[] {
   return [
     ["Item", itemText(item)],
-    ["League and currency", ratesText(league)],
+    ["Currency", ratesText()],
     ["Price on poe.ninja", ninjaText(item)],
     ["Crafting in this patch", craftText(item, craft, t)],
   ];

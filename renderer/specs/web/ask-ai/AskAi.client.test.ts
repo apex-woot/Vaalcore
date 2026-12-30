@@ -123,6 +123,7 @@ describe("the chat", () => {
     await vi.waitFor(() => expect(textOf(root)).toContain("4 div"));
 
     expect(host.asked[0].provider).toBe("claude");
+    expect(host.asked[0].system).toContain("The player's league is Rise.");
     expect(host.asked[0].prompt).toContain("Ruby Ring");
     expect(host.asked[0].prompt).toMatch(/Player: Why\?$/);
   });

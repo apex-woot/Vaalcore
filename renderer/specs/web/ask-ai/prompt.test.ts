@@ -1,5 +1,5 @@
 import fs from "fs";
-import { beforeAll, expect, it, vi } from "vitest";
+import { beforeAll, expect, it, onTestFinished, vi } from "vitest";
 import { createSSRApp } from "vue";
 import { RareRubyRing, UniqueItem } from "@specs/Parser/items";
 import { priceCheckWidgetMock, setupTests } from "@specs/vitest.setup";
@@ -54,17 +54,15 @@ beforeAll(async () => {
   ring = parseClipboard(RareRubyRing.rawText)._unsafeUnwrap();
 });
 
-it("gives the item, the league, the prices and the crafting data", () => {
-  const data = Object.fromEntries(itemData(ring, "Rise", craft, t));
+it("gives the item, the prices and the crafting data", () => {
+  const data = Object.fromEntries(itemData(ring, craft, t));
 
   expect(data.Item).toBe(ring.rawText);
-  expect(data["League and currency"]).toBe(
-    "League: Rise\n1 Divine Orb = 542 Exalted Orb",
-  );
+  expect(data.Currency).toBe("1 Divine Orb = 542 Exalted Orb");
   // poe.ninja has no price of a rare ring
   expect(data["Price on poe.ninja"]).toBeUndefined();
   // The prompt has no hair spaces around the decimal point, which the window shows
-  expect(promptText(itemData(ring, "Rise", craft, t), [])).toContain(
+  expect(promptText(itemData(ring, craft, t), [])).toContain(
     "Exalted Orb = 6.7 ex, Greater Exalted Orb",
   );
   expect(data["Crafting in this patch"]).toMatch(
@@ -75,7 +73,7 @@ it("gives the item, the league, the prices and the crafting data", () => {
 it("gives the price and the trend of a unique from poe.ninja", () => {
   const unique = parseClipboard(UniqueItem.rawText)._unsafeUnwrap();
 
-  expect(Object.fromEntries(itemData(unique, "Rise", craft, t))).toMatchObject({
+  expect(Object.fromEntries(itemData(unique, craft, t))).toMatchObject({
     "Price on poe.ninja": "6.66 ex, -12 % in the last 7 days",
   });
 });
@@ -84,8 +82,8 @@ it("names the unidentified unique that the user chose", () => {
   const { info } = parseClipboard(UniqueItem.rawText)._unsafeUnwrap();
   const item = { ...ring, isUnidentified: true };
 
-  expect(itemData(item, "Rise", craft, t)[0][1]).toBe(ring.rawText);
-  expect(itemData({ ...item, info }, "Rise", craft, t)[0][1]).toBe(
+  expect(itemData(item, craft, t)[0][1]).toBe(ring.rawText);
+  expect(itemData({ ...item, info }, craft, t)[0][1]).toBe(
     `${ring.rawText}\n\nThis unidentified item is the unique ${info.name}.`,
   );
 });
@@ -153,8 +151,27 @@ it("leaves the text of an ordinary item as it is", () => {
 });
 
 it("asks for the app's language on one line", () => {
-  expect(systemText("de")).toContain("Answer in German.");
-  expect(systemText("en")).not.toContain("\n");
+  const text = systemText("de", "Rise");
+
+  expect(text).toContain("Answer in German.");
+  expect(text).not.toMatch(/[\r\n"]/);
+});
+
+it("names the league, and has no sentence about it when it is unknown", () => {
+  expect(systemText("en", "Rise")).toContain("The player's league is Rise.");
+  expect(systemText("en", undefined)).not.toMatch(
+    /player's league|that league|name of the league|undefined/,
+  );
+});
+
+it("gives the date with the name of the month", () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  vi.setSystemTime(new Date(2027, 1, 3, 12));
+
+  expect(systemText("de", undefined)).toContain("Today is February 3, 2027,");
 });
 
 const stat = (text: string, change: Partial<StatFilter>): StatFilter => ({

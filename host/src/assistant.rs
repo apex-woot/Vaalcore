@@ -60,7 +60,7 @@ const CLAUDE: [&str; 14] = [
     "--system-prompt",
 ];
 /// The same for Codex, which stops with an error when it does not have a feature that this turns off.
-const CODEX: [&str; 21] = [
+const CODEX: [&str; 25] = [
     "exec",
     "--ephemeral",
     "--skip-git-repo-check",
@@ -81,6 +81,11 @@ const CODEX: [&str; 21] = [
     "hooks",
     "--no-subagents",
     "--web-search=live",
+    // Without a model here, Codex uses its slower default, since the user's own choice is ignored too
+    "--model",
+    "gpt-6.1-terra",
+    "-c",
+    "service_tier=priority",
     "-",
 ];
 
