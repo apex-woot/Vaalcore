@@ -1,0 +1,422 @@
+{
+  "configVersion": 64,
+  "overlayKey": "Alt + Space",
+  "overlayBackground": "rgba(129, 139, 149, 0.15)",
+  "overlayBackgroundClose": true,
+  "overlayAlwaysClose": false,
+  "alwaysShowOverlay": false,
+  "disableSettingsAnimation": false,
+  "hideOverlayOnBlur": false,
+  "restoreClipboard": false,
+  "showAttachNotification": true,
+  "commands": [
+    {
+      "text": "/hideout",
+      "hotkey": "F5",
+      "send": true
+    },
+    {
+      "text": "/exit",
+      "hotkey": "F9",
+      "send": true
+    },
+    {
+      "text": "@last ty",
+      "hotkey": null,
+      "send": true
+    },
+    {
+      "text": "/invite @last",
+      "hotkey": null,
+      "send": true
+    },
+    {
+      "text": "/tradewith @last",
+      "hotkey": null,
+      "send": true
+    },
+    {
+      "text": "/hideout @last",
+      "hotkey": null,
+      "send": true
+    },
+    {
+      "text": "/kingsmarch",
+      "hotkey": "F7",
+      "send": true
+    }
+  ],
+  "clientLog": null,
+  "gameConfig": null,
+  "windowTitle": "Path of Exile 2",
+  "logKeys": false,
+  "accountName": "Made-Up#1234",
+  "stashScroll": true,
+  "language": "en",
+  "preferredTradeSite": "default",
+  "realm": "pc-ggg",
+  "fontSize": 16,
+  "widgets": [
+    {
+      "wmId": 1,
+      "wmType": "menu",
+      "wmTitle": "",
+      "wmWants": "show",
+      "wmZorder": 1,
+      "wmFlags": ["invisible-on-blur", "menu::skip"],
+      "anchor": {
+        "pos": "tl",
+        "x": 5,
+        "y": 5
+      },
+      "alwaysShow": false
+    },
+    {
+      "wmId": 2,
+      "wmType": "settings",
+      "wmTitle": "{icon=fa-cog}",
+      "wmWants": "hide",
+      "wmZorder": "exclusive",
+      "wmFlags": ["invisible-on-blur", "ignore-ui-visibility"]
+    },
+    {
+      "wmId": 3,
+      "wmType": "item-search",
+      "wmTitle": "{icon=fa-search}",
+      "wmWants": "hide",
+      "wmZorder": null,
+      "wmFlags": ["invisible-on-blur"],
+      "anchor": {
+        "pos": "tl",
+        "x": 10,
+        "y": 20
+      },
+      "ocrGemsKey": null
+    },
+    {
+      "wmId": 4,
+      "wmType": "experience-tracker",
+      "wmTitle": "XP",
+      "wmWants": "hide",
+      "wmZorder": null,
+      "wmFlags": [],
+      "anchor": {
+        "pos": "bc",
+        "x": 68,
+        "y": 98
+      },
+      "showExp": true
+    },
+    {
+      "wmId": 5,
+      "wmType": "stash-search",
+      "wmTitle": "Map rolling",
+      "wmWants": "hide",
+      "wmZorder": null,
+      "wmFlags": ["invisible-on-blur"],
+      "anchor": {
+        "pos": "tl",
+        "x": 35,
+        "y": 46
+      },
+      "enableHotkeys": true,
+      "entries": [
+        {
+          "id": 1,
+          "name": "",
+          "text": "\"Increased Pack Size\"",
+          "hotkey": null
+        },
+        {
+          "id": 2,
+          "name": "",
+          "text": "\"Additional Packs\"",
+          "hotkey": null
+        },
+        {
+          "id": 3,
+          "name": "",
+          "text": "\"Burning Ground\"",
+          "hotkey": null
+        },
+        {
+          "id": 4,
+          "name": "",
+          "text": "\"Less Recovery Rate\"",
+          "hotkey": null
+        }
+      ]
+    },
+    {
+      "wmId": 6,
+      "wmType": "stash-search",
+      "wmTitle": "Dump sorting",
+      "wmWants": "hide",
+      "wmZorder": null,
+      "wmFlags": ["invisible-on-blur"],
+      "anchor": {
+        "pos": "tl",
+        "x": 34,
+        "y": 56
+      },
+      "enableHotkeys": true,
+      "entries": [
+        {
+          "id": 1,
+          "name": "",
+          "text": "Currency",
+          "hotkey": null,
+          "preset": "currency"
+        },
+        {
+          "id": 2,
+          "name": "",
+          "text": "\"Martial Weapon\"",
+          "hotkey": null,
+          "preset": "martial-weapon"
+        },
+        {
+          "id": 3,
+          "name": "",
+          "text": "Jewel",
+          "hotkey": null
+        },
+        {
+          "id": 4,
+          "name": "",
+          "text": "\"Waystone Tier\"",
+          "hotkey": null,
+          "preset": "waystone-tier"
+        },
+        {
+          "id": 5,
+          "name": "",
+          "text": "\"Rarity: Normal\"",
+          "hotkey": null,
+          "preset": "normal-rarity"
+        },
+        {
+          "id": 6,
+          "name": "",
+          "text": "Trials:",
+          "hotkey": null,
+          "preset": "trial-count"
+        }
+      ]
+    },
+    {
+      "wmId": 7,
+      "wmType": "price-check",
+      "wmTitle": "",
+      "wmWants": "hide",
+      "wmZorder": "exclusive",
+      "wmFlags": ["hide-on-blur", "menu::skip"],
+      "showRateLimitState": false,
+      "apiLatencySeconds": 2,
+      "collapseListings": "api",
+      "smartInitialSearch": true,
+      "lockedInitialSearch": true,
+      "activateStockFilter": false,
+      "builtinBrowser": true,
+      "hotkey": "MiddleClick",
+      "hotkeyHold": "Ctrl",
+      "hotkeyLocked": "Ctrl + Shift + MiddleClick",
+      "showSeller": false,
+      "searchStatRange": 10,
+      "showCursor": true,
+      "rememberCurrency": false,
+      "defaultAllSelected": false,
+      "itemHoverTooltip": "keybind",
+      "alwaysShowTier": false,
+      "coreCurrency": "exalted",
+      "currencyVolume": "both",
+      "rememberListingType": false,
+      "initialDelay": 48,
+      "suggestedPrice": true,
+      "expeditionPrices": false,
+      "savedAugments": {}
+    },
+    {
+      "wmId": 8,
+      "wmType": "item-check",
+      "wmTitle": "",
+      "wmWants": "hide",
+      "wmZorder": "exclusive",
+      "wmFlags": ["hide-on-blur", "menu::skip"],
+      "hotkey": "F8",
+      "wikiKey": null,
+      "poedbKey": null,
+      "craftOfExileKey": null,
+      "stashSearchKey": null,
+      "samePricedKey": null,
+      "samePricedType": "both",
+      "maps": {
+        "profile": 1,
+        "showNewStats": false,
+        "selectedStats": [
+          {
+            "ref": "#% maximum Player Resistances",
+            "decision": "w--"
+          },
+          {
+            "ref": "Monsters reflect #% of Physical Damage",
+            "decision": "d--"
+          },
+          {
+            "ref": "Monsters reflect #% of Elemental Damage",
+            "decision": "d--"
+          },
+          {
+            "ref": "Area contains two Unique Bosses",
+            "decision": "g--"
+          }
+        ]
+      }
+    },
+    {
+      "wmId": 9,
+      "wmType": "library",
+      "wmTitle": "{icon=fa-book}",
+      "wmWants": "hide",
+      "wmZorder": null,
+      "wmFlags": ["invisible-on-blur", "menu::skip"],
+      "anchor": {
+        "pos": "tl",
+        "x": 20,
+        "y": 20
+      },
+      "logItemKey": null,
+      "libraryOutputPath": null,
+      "selectedProfile": "chaos",
+      "profiles": {
+        "chaos": {
+          "refName": true,
+          "itemLevel": true,
+          "rarity": true,
+          "sockets": true,
+          "mods": true,
+          "addedMods": true,
+          "removedMods": true,
+          "keep": {
+            "explicit": true,
+            "implicit": false,
+            "enchant": false,
+            "augment": false
+          }
+        }
+      }
+    },
+    {
+      "wmId": 10,
+      "wmType": "stash-prices",
+      "wmTitle": "{icon=fa-tags}",
+      "wmWants": "hide",
+      "wmZorder": null,
+      "wmFlags": ["invisible-on-blur", "menu::skip"],
+      "anchor": {
+        "pos": "tl",
+        "x": 5,
+        "y": 12
+      },
+      "enabled": true,
+      "tabName": "dump",
+      "quadTab": false,
+      "folderTab": true,
+      "controllerLayout": false,
+      "intervalMinutes": 10,
+      "searchBudget": 300,
+      "captureEnabled": true,
+      "gridCorrection": {
+        "unit": "px",
+        "left": 0,
+        "top": 0,
+        "cell": 0
+      },
+      "highlightValuable": true,
+      "highlightTrash": true,
+      "trashThreshold": {
+        "amount": 1,
+        "currency": "chaos"
+      },
+      "alignmentView": false
+    },
+    {
+      "wmId": 11,
+      "wmType": "build-guide",
+      "wmTitle": "{icon=fa-scroll}",
+      "wmWants": "show",
+      "wmZorder": null,
+      "wmFlags": ["invisible-on-blur"],
+      "anchor": {
+        "pos": "tr",
+        "x": 70,
+        "y": 20
+      },
+      "build": {
+        "name": "Made-up build",
+        "author": "Nobody",
+        "link": null,
+        "description": "Two lines\nof notes",
+        "ascendancy": "",
+        "passives": [
+          {
+            "id": "1",
+            "levels": [1, 20],
+            "note": "first",
+            "weaponSet": 0
+          }
+        ],
+        "skills": [
+          {
+            "id": "made-up-skill",
+            "levels": [1, 100],
+            "note": "",
+            "supports": [
+              {
+                "id": "made-up-support",
+                "levels": [10, 100],
+                "note": ""
+              }
+            ]
+          }
+        ],
+        "slots": []
+      },
+      "level": 42,
+      "tab": "tree"
+    },
+    {
+      "wmId": 12,
+      "wmType": "ask-ai",
+      "wmTitle": "",
+      "wmWants": "hide",
+      "wmZorder": "exclusive",
+      "wmFlags": ["hide-on-blur", "menu::skip"],
+      "hotkey": "Ctrl + Alt + A",
+      "provider": "codex"
+    }
+  ],
+  "enableAlphas": false,
+  "alphas": [],
+  "tipsFrequency": 3,
+  "readClientLog": true,
+  "screenReading": {
+    "key": "F6",
+    "hideStashNote": true,
+    "hideRemnantNote": false,
+    "showButton": true,
+    "buttonOnRight": false
+  },
+  "controller": {
+    "enabled": false,
+    "bindings": {
+      "overlay": [10, 11]
+    }
+  },
+  "showReferral": true,
+  "alternativePricing": false,
+  "ritualPrices": true,
+  "priceOverlay": true,
+  "leagueId": "Standard",
+  "startWithGame": true
+}

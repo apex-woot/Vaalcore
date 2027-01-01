@@ -1,0 +1,285 @@
+<template>
+  <div
+    v-if="isLoading"
+    class="flex items-center justify-center pb-4"
+    style="min-height: 3rem"
+  >
+    <i class="fas fa-dna fa-spin text-gray-600"></i>
+    <span class="pl-2">{{ t("Loading...") }}</span>
+  </div>
+  <div
+    v-else-if="priceData"
+    class="flex items-center pb-4"
+    style="min-height: 3rem"
+  >
+    <div
+      v-if="priceData.volume && volumeSetting !== 'none'"
+      @click="openNinja"
+      class="flex flex-col items-center gap-y-1 rounded hover:bg-gray-700 px-1 cursor-pointer"
+    >
+      <!-- Currency per hour -->
+      <div
+        v-if="volumeSetting === 'value' || volumeSetting === 'both'"
+        class="flex flex-row items-center"
+      >
+        {{ priceData.volume.primaryVolumePerHour }}
+        <div class="w-6 h-6 flex items-center justify-center shrink-0">
+          <core-currency-img :currency="priceData.volume.currency" />
+        </div>
+        <div class="text-xs text-gray-500">{{ t(":per_hour") }}</div>
+      </div>
+      <!-- Items per hour -->
+      <div
+        v-if="
+          (volumeSetting === 'item' || volumeSetting === 'both') &&
+          priceData.volume.itemsPerHour !== undefined
+        "
+        class="flex flex-row items-center"
+      >
+        {{ priceData.volume.itemsPerHour }}
+        <div class="w-6 h-6 flex items-center justify-center shrink-0">
+          <ui-item-img :icon="item.info.icon" overflow-hidden />
+        </div>
+        <div class="text-xs text-gray-500">{{ t(":per_hour") }}</div>
+      </div>
+    </div>
+    <item-quick-price
+      class="flex-1 text-base justify-center"
+      :price="priceData.price"
+      :fraction="filters.stackSize != null"
+      :item-img="item.info.icon"
+      :item-base="item.info"
+    />
+    <div
+      v-if="priceData.change || priceData.volume"
+      class="flex flex-col items-center"
+    >
+      <div
+        v-if="priceData.change"
+        @click="openNinja"
+        role="button"
+        :class="$style['trend-btn']"
+      >
+        <div class="text-center">
+          <div class="leading-tight">
+            <i
+              v-if="priceData.change.forecast === 'down'"
+              class="fas fa-angle-double-down pr-1 text-red-600"
+            ></i>
+            <i
+              v-if="priceData.change.forecast === 'up'"
+              class="fas fa-angle-double-up pr-1 text-green-500"
+            ></i>
+            <span
+              v-if="priceData.change.forecast === 'const'"
+              class="pr-1 text-gray-600 font-sans leading-none"
+              >±</span
+            >
+            <span>{{ priceData.change.text }}</span>
+          </div>
+          <div class="text-xs text-gray-500 leading-none">
+            {{ t(":graph_7d") }}
+          </div>
+        </div>
+        <div v-if="priceData.change" class="w-12 h-8" :class="$style.graph">
+          <vue-apexcharts
+            type="area"
+            :options="{
+              chart: {
+                sparkline: { enabled: true },
+                animations: { enabled: false },
+              },
+              stroke: {
+                curve: 'smooth',
+                width: 1,
+                colors: ['var(--line)'],
+              },
+              fill: { colors: ['var(--area)'], type: 'solid' },
+              tooltip: { enabled: false },
+              plotOptions: { area: { fillTo: 'end' } },
+              yaxis: {
+                show: false,
+                min: priceData.change.graph.drawMin,
+                max: priceData.change.graph.drawMax,
+              },
+            }"
+            :series="[
+              {
+                data: priceData.change.graph.points,
+              },
+            ]"
+          />
+        </div>
+      </div>
+      <div v-if="priceData.volume" class="flex flex-row items-center">
+        <div class="text-xs text-gray-500">{{ t(":highest_volume") }}</div>
+
+        <div class="w-6 h-6 flex items-center justify-center shrink-0">
+          <core-currency-img
+            :currency="priceData.volume.highestVolumeCurrency"
+          />
+        </div>
+      </div>
+    </div>
+  </div>
+  <div
+    v-else-if="!item.info.craftable"
+    class="flex items-center pb-4"
+    style="min-height: 3rem"
+  >
+    <item-quick-price
+      class="flex-1 text-base justify-center"
+      currency-text
+      :item-img="item.info.icon"
+      :item-base="item.info"
+    />
+  </div>
+</template>
+
+<script lang="ts">
+import { defineComponent, PropType, computed } from "vue";
+import { useI18nNs } from "@/web/i18n";
+import { CurrencyValue, usePoeninja } from "@/web/background/Prices";
+import { getDetailsId } from "./getDetailsId";
+import { TradeVolume, tradeVolume } from "./trade-volume";
+import ItemQuickPrice from "@/web/ui/ItemQuickPrice.vue";
+import VueApexcharts from "vue3-apexcharts";
+import { ParsedItem } from "@/parser";
+import { ItemFilters } from "../filters/interfaces";
+import { priceCheckConfig } from "@/web/price-check/price-check-config";
+import UiItemImg from "@/web/ui/UiItemImg.vue";
+import CoreCurrencyImg from "@/web/ui/CoreCurrencyImg.vue";
+
+export default defineComponent({
+  components: {
+    ItemQuickPrice,
+    VueApexcharts,
+    UiItemImg,
+    CoreCurrencyImg,
+  },
+  props: {
+    item: {
+      type: Object as PropType<ParsedItem>,
+      required: true,
+    },
+    filters: {
+      type: Object as PropType<ItemFilters>,
+      required: true,
+    },
+  },
+  setup(props) {
+    const { t } = useI18nNs("trade_result");
+    const { findPriceByQuery, autoCurrency, initialLoading, loadedAt } =
+      usePoeninja();
+
+    const volumeSetting = computed(() => priceCheckConfig().currencyVolume);
+
+    const detailsId = computed(() => getDetailsId(props.item));
+    const isLoading = computed(
+      () => detailsId.value !== undefined && initialLoading(),
+    );
+
+    const priceData = computed(() => {
+      // Only loadedAt and initialLoading tell Vue about a new price file
+      const entry =
+        loadedAt.value && detailsId.value && findPriceByQuery(detailsId.value);
+      if (!entry) return;
+      const price = autoCurrency(
+        entry.primaryValue,
+        props.item.info.refName === "Divine Orb",
+      );
+
+      const data: {
+        price: CurrencyValue;
+        change?: {
+          graph: { points: number[]; drawMin: number; drawMax: number };
+          forecast: string;
+          text: string;
+        } | null;
+        url: string;
+        volume?: TradeVolume;
+      } = {
+        price,
+        change: entry.sparkline.data
+          ? deltaFromGraph(entry.sparkline.data)
+          : undefined,
+        url: entry.url,
+      };
+
+      if ("volumePrimaryValue" in entry) {
+        data.volume = tradeVolume(entry, autoCurrency);
+      }
+
+      return data;
+    });
+
+    return {
+      t,
+      priceData,
+      openNinja() {
+        if (priceData.value) window.open(priceData.value.url);
+      },
+      isLoading,
+      volumeSetting,
+    };
+  },
+});
+
+function deltaFromGraph(graphPoints: Array<number | null>) {
+  const points = graphPoints.filter((p) => p != null) as number[];
+  if (points.length < 2) return null;
+
+  let forecast = "const";
+  if (points.length === 7) {
+    if (
+      points.filter((p) => p > 0).length >= 4 ||
+      points.slice(4).every((p) => p > 0)
+    ) {
+      forecast = "up";
+    } else if (
+      points.filter((p) => p < 0).length >= 4 ||
+      points.slice(4).every((p) => p < 0)
+    ) {
+      forecast = "down";
+    }
+  }
+
+  const mean = points.reduce((a, b) => a + b) / points.length;
+  const changeVal = Math.sqrt(
+    points.map((x) => Math.pow(x - mean, 2)).reduce((a, b) => a + b) /
+      (points.length - 1),
+  );
+
+  return {
+    graph: {
+      points,
+      drawMin: Math.min(...points) - (changeVal || 1),
+      drawMax: Math.max(...points) + (changeVal || 1),
+    },
+    forecast,
+    text: `${Math.round(changeVal * 2)}\u2009%`,
+  };
+}
+</script>
+
+<style lang="postcss" module>
+.trend-btn {
+  display: flex;
+  align-items: center;
+  @apply gap-x-2;
+  cursor: pointer;
+  @apply rounded;
+  @apply -my-0.5 py-0.5;
+  @apply px-1;
+
+  &:hover {
+    @apply bg-gray-700;
+  }
+}
+
+/* ApexCharts keeps a var() as it is, but turns an rgb() with a var() inside into gray */
+.graph {
+  --line: theme("colors.gray.500");
+  --area: theme("colors.gray.700 / 85%");
+}
+</style>

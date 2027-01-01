@@ -1,7 +1,7 @@
 # host/: Vaalcore, the app without Electron
 
-A Rust program that shows the page of `renderer/` over the game with the web view of the system: WebKit on a Mac,
-WebView2 on Windows and WebKitGTK on Linux. It does the work of `main/` and keeps its settings in the `kalandra`
+A Rust program that shows the page of `app/renderer/` over the game with the web view of the system: WebKit on a Mac,
+WebView2 on Windows and WebKitGTK on Linux. It does the work of `app/main/` and keeps its settings in the `kalandra`
 folder of the Electron app, so both apps use the same `config.json`.
 
 ## Build
@@ -15,7 +15,7 @@ host/package.sh
 
 It writes `host/dist/Vaalcore.app` on a Mac and the folder `host/dist/Vaalcore` elsewhere. Each system builds its own
 package. `cargo test` in `host/` runs the tests. The version in `Cargo.toml` is only for this app, so it can differ from
-the one in `main/package.json`.
+the one in `app/main/package.json`.
 
 ## First start on a Mac
 
@@ -23,7 +23,7 @@ Turn Vaalcore on in System Settings, Privacy & Security, Accessibility. Without 
 copy an item, and a middle click cannot be a hotkey. The menu bar icon shows `!` until then, and the app works as soon as the permission is on. If the
 Electron app is also installed, quit it first, since only one program can hold a hotkey.
 
-The app finds the log and the config of the Mac game by itself.
+The app finds the log of the Mac game by itself.
 
 ## Settings
 
@@ -32,6 +32,9 @@ The page "Config file" there edits `config.json` as text, for values without a c
 
 A setting or a hotkey that the app cannot read is left out, and the rest works. The log names it in an `error [Config]`
 line.
+
+Before a new version changes the form of a saved config, the app copies the old file to
+`config-before-upgrade-<time>.json` beside it, since an older version cannot read the new one.
 
 ## Start the game with Boost
 
@@ -53,7 +56,7 @@ starts the game with Boost by itself.
 
 The code in `boost/` came from [poe2-mac-boost-standalone](https://github.com/apex-woot/poe2-mac-boost-standalone),
 a fork of [PoE2 Mac Boost](https://github.com/Hoipang/poe2-mac-boost) by Hoipang under the MIT License. Change it in
-`boost/` ([ADR-0017](../docs/dev/adr/ADR-0017-boost-is-part-of-the-mac-app.md)).
+`boost/` ([ADR-0026](../docs/dev/adr/ADR-0026-boost-is-part-of-the-mac-app.md)).
 
 ## Start with the game
 
@@ -69,11 +72,16 @@ After you move the app, open it once, so that the system gets the new place.
 The chat about an item starts the user's own `claude` or `codex` program for each question, so each user needs one of
 them installed and signed in. The app looks for it in the folders of `PATH` and in `~/.local/bin`, and on a Mac also in
 `/opt/homebrew/bin` and `/usr/local/bin`. The program can only search the web
-([ADR-0016](../docs/dev/adr/ADR-0016-ask-the-users-own-ai-program.md)).
+([ADR-0025](../docs/dev/adr/ADR-0025-ask-the-users-own-ai-program.md)).
 
 ## What it does not have
 
-- The prices that read the screen on Windows: stash, expedition and ritual prices.
+- What needs a picture of the game on Windows: Expedition prices, the check of a currency flip, and the price of a whole
+  stash tab at once. Stash and Ritual prices work with a click on each item.
+- Kalandra's account, shared price checks and browser extension. The page hides their settings, and the app sends
+  nothing to Kalandra's website but the request for the price file of a league.
+- The appraiser, which prices items without a click. Kalandra can turn it off for everybody through a file on its
+  server, and Vaalcore does not ask for that file ([ADR-0018](../docs/dev/adr/ADR-0018-appraiser-can-be-removed.md)).
 - Updates by itself, and the collection of item data.
 - The status of a page that fails in the built-in browser. The site's own error page shows instead.
 
@@ -84,7 +92,7 @@ On Linux the overlay needs X11 or XWayland, in which the game runs too.
 - `src/app.rs` connects everything on one thread, and `src/overlay.rs` decides who has the input.
 - `src/page.rs` answers the page's requests without a local server, and `src/bridge.js` gives the page its socket.
 - `src/messages.rs` reads the messages of the page. `src/contract.json` has an example of each one. The page's test
-  `renderer/specs/web/host-contract.test.ts` writes it, and the tests here read it
+  `app/renderer/specs/web/host-contract.test.ts` writes it, and the tests here read it
   ([ipc.md](../docs/dev/modules/ipc.md#invariants)).
 - `src/assistant.rs` starts the AI program and reads its answer.
 - `package.sh` builds the launcher and the library of `../boost` into the Mac app, and `src/menu.rs` shows the menu item

@@ -1,5 +1,6 @@
 //! Gets text into and out of the game through the clipboard and pressed keys.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{LazyLock, Mutex, PoisonError};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
@@ -7,6 +8,7 @@ use std::time::{Duration, Instant};
 use arboard::Clipboard;
 
 use crate::keys::{Key, Mods};
+use crate::messages::Point;
 use crate::platform;
 
 /// The key of the system's shortcuts, such as paste.
@@ -16,6 +18,13 @@ const COMMAND: Key = if cfg!(target_os = "macos") { Key::Cmd } else { Key::Ctrl 
 const COPY_TIME: Duration = Duration::from_millis(500);
 /// The game disconnects a player for too many actions, so a second one waits this long.
 const PAUSE: Duration = Duration::from_millis(120);
+
+/// How long the game gets to see the mouse over an item, once it has the input.
+const HOVER_TIME: Duration = Duration::from_millis(100);
+/// How often the place of the mouse is read during a copy.
+const LOOK_TIME: Duration = Duration::from_millis(5);
+/// How far from the item, in units of the screen, the first of two moves of the mouse ends.
+const NUDGE: f64 = 4.0;
 
 // Literals, not game data: they also match languages that have no game data (ADR-0007)
 const ITEM_STARTS: [&str; 20] = [
@@ -93,23 +102,20 @@ pub fn tap_key(key: Key) {
     tap(key, &[]);
 }
 
-/// Returns the keys to press for a copy, and how many at their start the user holds, so they must stay down.
-fn copy_keys(show_mods: Mods, held: &[Key]) -> (Vec<Key>, usize) {
-    let keys = show_mods.with_ctrl().keys();
-    let (mut keys, others): (Vec<_>, Vec<_>) = keys.into_iter().partition(|key| held.contains(key));
-    if !cfg!(target_os = "macos") {
-        // A Mac needs these pressed again for the mods to show
-        keys.clear();
+/// Returns the keys to press with C for a copy, and how many of them the user holds, so they must stay down.
+fn copy_keys(held: &[Key]) -> (&'static [Key], usize) {
+    if !held.contains(&Key::Ctrl) {
+        (&[Key::Ctrl], 0)
+    } else if cfg!(target_os = "macos") {
+        // A Mac tells the game the modifiers with each key, so Ctrl is among the keys although it is down
+        (&[Key::Ctrl], 1)
+    } else {
+        (&[], 0)
     }
-    let kept = keys.len();
-    keys.extend(others);
-    (keys, kept)
 }
 
 /// How to copy an item, from the config and the hotkey.
 pub struct CopyOptions {
-    /// The keys that show the mods of an item in the game.
-    pub show_mods: Mods,
     /// The keys of the hotkey that the user still holds.
     pub held: Mods,
     pub restores: bool,
@@ -131,16 +137,16 @@ pub fn copy_item(options: &CopyOptions) -> Result<Option<String>, arboard::Error
         let down = platform::mods().keys();
         held.retain(|key| down.contains(key));
     }
-    let (keys, kept) = copy_keys(options.show_mods, &held);
-    press(&keys);
-    platform::send_key(Key::C, true, &keys);
-    platform::send_key(Key::C, false, &keys);
+    let (keys, kept) = copy_keys(&held);
+    press(keys);
+    platform::send_key(Key::C, true, keys);
+    platform::send_key(Key::C, false, keys);
     // The game drops key releases sent right after the copy key
     sleep(Duration::from_millis(10));
     // Without a release of the keys that the user holds, macOS still has them in the next click
     let down = platform::mods().keys();
     let stays_down = keys[..kept].iter().all(|key| down.contains(key));
-    release_after(if stays_down { kept } else { 0 }, &keys);
+    release_after(if stays_down { kept } else { 0 }, keys);
 
     let start = Instant::now();
     if needs_marker {
@@ -162,6 +168,35 @@ pub fn copy_item(options: &CopyOptions) -> Result<Option<String>, arboard::Error
         write_clipboard(&before)?;
     }
     Ok(item)
+}
+
+/// Copies the item that the user clicked in the overlay, after the game got the input back. It returns every place that
+/// the mouse was at, since the text is that of another item when the mouse left the clicked one. For a controller, the
+/// mouse first goes to the item.
+pub fn copy_clicked(
+    options: &CopyOptions,
+    at: Option<Point>,
+) -> (Result<Option<String>, arboard::Error>, Vec<Point>) {
+    if let Some(Point { x, y }) = at {
+        // The game has to see the mouse move on the item
+        platform::move_mouse(Point { x: x - NUDGE, y: y - NUDGE });
+        platform::move_mouse(Point { x, y });
+    }
+    let is_done = AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        let places = scope.spawn(|| {
+            let mut places = vec![platform::cursor()];
+            while !is_done.load(Ordering::Relaxed) {
+                sleep(LOOK_TIME);
+                places.push(platform::cursor());
+            }
+            places
+        });
+        sleep(HOVER_TIME);
+        let copied = copy_item(options);
+        is_done.store(true, Ordering::Relaxed);
+        (copied, places.join().unwrap_or_default())
+    })
 }
 
 /// Types a chat message or command. `@last` stands for the last player who whispered.
@@ -208,17 +243,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn leaves_the_keys_that_the_user_holds_down() {
-        let copy = |held| copy_keys(Mods::ALT, held);
-        assert_eq!(copy(&[]), (vec![Key::Ctrl, Key::Alt], 0));
-        let (ctrl, alt) = (copy(&[Key::Ctrl]), copy(&[Key::Alt]));
+    fn leaves_ctrl_down_for_a_user_who_holds_it() {
+        assert_eq!(copy_keys(&[]), (&[Key::Ctrl][..], 0));
+        assert_eq!(copy_keys(&[Key::Alt]), (&[Key::Ctrl][..], 0));
+        let held = copy_keys(&[Key::Ctrl]);
         if cfg!(target_os = "macos") {
-            // The key that stays down comes first, so the release of the other one still names it
-            assert_eq!(ctrl, (vec![Key::Ctrl, Key::Alt], 1));
-            assert_eq!(alt, (vec![Key::Alt, Key::Ctrl], 1));
+            assert_eq!(held, (&[Key::Ctrl][..], 1));
         } else {
-            assert_eq!(ctrl, (vec![Key::Alt], 0));
-            assert_eq!(alt, (vec![Key::Ctrl], 0));
+            assert_eq!(held, (&[][..], 0));
         }
     }
 

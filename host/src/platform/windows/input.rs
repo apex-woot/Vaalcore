@@ -13,8 +13,8 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     VK_UP,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, GetCursorPos, HC_ACTION, HHOOK, MSLLHOOKSTRUCT, SetWindowsHookExW,
-    UnhookWindowsHookEx, WH_MOUSE_LL, WHEEL_DELTA, WM_MOUSEWHEEL,
+    CallNextHookEx, GetCursorPos, HC_ACTION, HHOOK, MSLLHOOKSTRUCT, SetCursorPos,
+    SetWindowsHookExW, UnhookWindowsHookEx, WH_MOUSE_LL, WHEEL_DELTA, WM_MOUSEWHEEL,
 };
 
 use crate::keys::{Key, Mods};
@@ -79,6 +79,11 @@ pub fn cursor() -> Point {
     // SAFETY: the call writes to this local
     unsafe { GetCursorPos(&mut place) };
     Point { x: place.x.into(), y: place.y.into() }
+}
+
+pub fn move_mouse(place: Point) {
+    // SAFETY: the call takes only numbers
+    unsafe { SetCursorPos(place.x as i32, place.y as i32) };
 }
 
 /// A number that grows with each copy, so a copy of the same text shows too.

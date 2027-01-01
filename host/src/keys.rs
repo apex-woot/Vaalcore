@@ -1,4 +1,4 @@
-//! Hotkeys as the page writes them (`ipc/KeyToCode.ts`), and the keys that the host presses in the game.
+//! Hotkeys as the page writes them (`app/ipc/KeyToCode.ts`), and the keys that the host presses in the game.
 
 use std::collections::BTreeMap;
 
@@ -45,10 +45,6 @@ impl Mods {
             .filter_map(|(is_on, key)| is_on.then_some(key))
             .collect()
     }
-
-    pub fn with_ctrl(self) -> Mods {
-        Mods { ctrl: true, ..self }
-    }
 }
 
 /// Returns the code of a key name, or none for a modifier and an unknown name.
@@ -70,7 +66,7 @@ pub enum Trigger {
     MiddleClick,
 }
 
-/// The name of the middle mouse button in a hotkey. `ipc/KeyToCode.ts` lacks it, so Kalandra leaves it out.
+/// The name of the middle mouse button in a hotkey. `app/ipc/KeyToCode.ts` lacks it, so Kalandra leaves it out.
 pub const MIDDLE_CLICK: &str = "MiddleClick";
 
 /// Reads a hotkey such as `Ctrl + Alt + D`: any modifiers and exactly one other key, or a middle click on a Mac.
@@ -114,7 +110,7 @@ const GAME_KEYS: [&str; 12] = [
     "ArrowLeft",
 ];
 
-/// A hotkey that is not registered, and the reason as `ipc/hotkeys.ts` names it.
+/// A hotkey that is not registered, and the reason as `app/ipc/hotkeys.ts` names it.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Unregistered {
     pub shortcut: String,
@@ -122,9 +118,8 @@ pub struct Unregistered {
 }
 
 /// Sorts the config's hotkeys into those to register and those left out. The overlay key wins over a duplicate.
-pub fn registrable(shortcuts: &[Shortcut], show_mods: Mods) -> (Vec<Shortcut>, Vec<Unregistered>) {
-    let mut reserved: Vec<_> = GAME_KEYS.iter().filter_map(|key| parse_hotkey(key)).collect();
-    reserved.push((show_mods.with_ctrl(), Trigger::Key(Code::KeyC)));
+pub fn registrable(shortcuts: &[Shortcut]) -> (Vec<Shortcut>, Vec<Unregistered>) {
+    let reserved: Vec<_> = GAME_KEYS.iter().filter_map(|key| parse_hotkey(key)).collect();
     let mut left = Vec::new();
     let mut by_hotkey: BTreeMap<(Mods, Trigger), Vec<&Shortcut>> = BTreeMap::new();
     for entry in shortcuts {
@@ -143,26 +138,6 @@ pub fn registrable(shortcuts: &[Shortcut], show_mods: Mods) -> (Vec<Shortcut>, V
         _ => entries.into_iter().find(|entry| entry.action == Action::ToggleOverlay).cloned(),
     });
     (kept.collect(), left)
-}
-
-/// Reads the game's key that shows the mods of an item, such as `18` for Alt or `17 1` for Ctrl + Shift.
-pub fn game_key_mods(text: &str) -> Option<Mods> {
-    let mut parts = text.split(' ');
-    let mut mods = Mods::default();
-    match parts.next()? {
-        "16" => mods.shift = true,
-        "17" => mods.ctrl = true,
-        "18" => mods.alt = true,
-        _ => return None,
-    }
-    match parts.next() {
-        None => {}
-        Some("1") => mods.shift = true,
-        Some("2") => mods.ctrl = true,
-        Some("3") => mods.alt = true,
-        Some(_) => return None,
-    }
-    Some(mods)
 }
 
 #[cfg(test)]
@@ -186,7 +161,7 @@ mod tests {
 
     #[test]
     fn knows_every_key_that_the_page_offers() {
-        let source = include_str!("../../ipc/KeyToCode.ts");
+        let source = include_str!("../../app/ipc/KeyToCode.ts");
         let table = source.split("KeyToCode = {").nth(1).unwrap().split('}').next().unwrap();
         let names =
             table.lines().filter_map(|line| line.trim().split_once(':')).map(|(name, _)| name);
@@ -208,13 +183,13 @@ mod tests {
             shortcut("Shift + Space", copy()),
             shortcut("Shift + Space", Action::ToggleOverlay),
         ];
-        let (kept, left) = registrable(&entries, Mods::ALT);
+        let (kept, left) = registrable(&entries);
         let mut names: Vec<_> = kept.iter().map(|entry| entry.shortcut.as_str()).collect();
         names.sort_unstable();
-        assert_eq!(names, ["Ctrl + D", "Shift + Space"]);
+        assert_eq!(names, ["Ctrl + Alt + C", "Ctrl + D", "Shift + Space"]);
         assert!(kept.iter().any(|entry| entry.action == Action::ToggleOverlay));
         let reasons: Vec<_> = left.iter().map(|entry| entry.reason).collect();
-        assert_eq!(reasons, ["game-key", "game-key", "unknown-key"]);
+        assert_eq!(reasons, ["game-key", "unknown-key"]);
     }
 
     #[test]
@@ -226,7 +201,7 @@ mod tests {
             shortcut("Shift + Ctrl + MiddleClick", copy()),
             shortcut("Ctrl + Shift + MiddleClick", copy()),
         ];
-        let (kept, left) = registrable(&entries, Mods::ALT);
+        let (kept, left) = registrable(&entries);
         let names: Vec<_> = kept.iter().map(|entry| entry.shortcut.as_str()).collect();
         let reasons: Vec<_> = left.iter().map(|entry| entry.reason).collect();
         if cfg!(target_os = "macos") {
@@ -236,12 +211,5 @@ mod tests {
             assert!(names.is_empty());
             assert_eq!(reasons, ["unknown-key"; 4]);
         }
-    }
-
-    #[test]
-    fn reads_the_game_key_that_shows_mods() {
-        assert_eq!(game_key_mods("18"), Some(Mods::ALT));
-        assert_eq!(game_key_mods("17 1"), Some(Mods { ctrl: true, shift: true, alt: false }));
-        assert_eq!(game_key_mods("65"), None);
     }
 }

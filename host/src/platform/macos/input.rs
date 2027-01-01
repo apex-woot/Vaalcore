@@ -7,8 +7,10 @@ use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2_app_kit::{NSEvent, NSEventMask, NSEventModifierFlags, NSPasteboard};
+use objc2_core_foundation::CGPoint;
 use objc2_core_graphics::{
-    CGEvent, CGEventFlags, CGEventSource, CGEventSourceStateID, CGEventTapLocation,
+    CGEvent, CGEventFlags, CGEventSource, CGEventSourceStateID, CGEventTapLocation, CGEventType,
+    CGMouseButton,
 };
 
 use crate::keys::{Key, Mods};
@@ -73,6 +75,14 @@ pub fn is_mouse_pressed() -> bool {
 pub fn cursor() -> Point {
     let place = CGEvent::location(CGEvent::new(None).as_deref());
     Point { x: place.x, y: place.y }
+}
+
+pub fn move_mouse(place: Point) {
+    let place = CGPoint::new(place.x, place.y);
+    let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState);
+    let kind = CGEventType::MouseMoved;
+    let event = CGEvent::new_mouse_event(source.as_deref(), kind, place, CGMouseButton::Left);
+    CGEvent::post(CGEventTapLocation::HIDEventTap, event.as_deref());
 }
 
 /// A number that grows with each copy, so a copy of the same text shows too.

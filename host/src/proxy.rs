@@ -1,4 +1,4 @@
-//! Sends the page's `/proxy/<host>/...` requests to the hosts of `main/src/proxy.ts`, and to no other host.
+//! Sends the page's `/proxy/<host>/...` requests to the hosts of `app/main/src/proxy.ts`, and to no other host.
 
 use std::time::Duration;
 
@@ -16,7 +16,12 @@ const TRADE_HOSTS: [&str; 9] = [
     "br.pathofexile.com",
     "fr.pathofexile.com",
 ];
+/// Where Kalandra serves the prices of poe.ninja, one file per league. It is the only request to Kalandra's server, and it
+/// says nothing about the user but the league.
 const PRICE_HOST: &str = "kalandra.ashoal.com";
+const PRICE_FOLDER: &str = "/prices/";
+/// The file with which Kalandra's author turns a feature off that Vaalcore does not have.
+const SWITCH_FILE: &str = "/prices/switches.json";
 const MAX_RESPONSE_BYTES: u64 = 64 << 20;
 
 /// The trade site checks that its cookies come back with the user agent that got them, so the built-in browser has it too.
@@ -49,7 +54,10 @@ pub fn target(host_and_path: &str) -> Option<String> {
     let url = format!("https://{host_and_path}");
     let uri: Uri = url.parse().ok()?;
     // The authority holds a user name and a port too, so a host with either is not in the list
-    let is_prices = uri.authority()?.as_str() == PRICE_HOST;
+    let is_prices = uri.authority()?.as_str() == PRICE_HOST
+        && uri.path().starts_with(PRICE_FOLDER)
+        && uri.path() != SWITCH_FILE
+        && uri.query().is_none();
     (is_prices || is_trade_site(&url)).then_some(url)
 }
 
@@ -172,6 +180,10 @@ mod tests {
             "example.com@www.pathofexile.com/",
             "www.pathofexile.com:8080/",
             "",
+            "kalandra.ashoal.com/",
+            "kalandra.ashoal.com/api/v1/me",
+            "kalandra.ashoal.com/prices/switches.json",
+            "kalandra.ashoal.com/prices/standard.json?id=1",
         ] {
             assert_eq!(target(wrong), None, "{wrong}");
         }

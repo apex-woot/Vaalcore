@@ -1,0 +1,135 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  type Component,
+  type ComponentPublicInstance,
+  createSSRApp,
+  shallowRef,
+} from "vue";
+import { renderToString } from "vue/server-renderer";
+import { NO_LINK } from "@ipc/browser-link";
+import {
+  priceCheckWidgetMock,
+  setupFetchMock,
+  setupTests,
+} from "@specs/vitest.setup";
+import type { IpcEventPayload } from "@ipc/types";
+import { present } from "@specs/present";
+import { createServerSwitch } from "@/web/appraiser/server-switch";
+import { Host } from "@/web/background/IPC";
+import { AppConfig } from "@/web/Config";
+import { init } from "@/web/i18n";
+import EstimatedValue from "@/web/price-check/settings-estimated-value.vue";
+import PriceCheck from "@/web/price-check/settings-price-check.vue";
+import { isFlipOn } from "@/web/screen-reading/price-overlay";
+import PriceOverlay from "@/web/screen-reading/settings-price-overlay.vue";
+import SettingsWindow from "@/web/settings/SettingsWindow.vue";
+import { doneSteps, nextStep, shownSteps } from "@/web/setup/setup-steps";
+import { stashPricesDefault } from "@/web/stash-prices/widget";
+
+type Window = ComponentPublicInstance & {
+  menuItems: { name?: string; isSelected?: boolean }[];
+};
+
+// PriceTrend.vue imports vue3-apexcharts, which reads window when it loads
+vi.mock("vue3-apexcharts", () => ({ default: {} }));
+
+/** Returns the HTML of a page of the settings. */
+async function render(page: Component): Promise<string> {
+  vi.stubGlobal("document", { documentElement: { lang: "" } });
+  const plugin = await init("en");
+  const app = createSSRApp(page, { config: AppConfig() }).use(plugin);
+  return await renderToString(app);
+}
+
+describe("the page in Vaalcore", () => {
+  beforeEach(() => {
+    vi.stubGlobal("vaalcoreHost", {});
+    setupFetchMock();
+    vi.mocked(Host.proxy).mockReset();
+    setupTests({
+      priceOverlay: true,
+      widgets: [
+        priceCheckWidgetMock({ suggestedPrice: true }),
+        Object.assign(stashPricesDefault(), { wmId: 3, enabled: true }),
+      ],
+    });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("never asks Kalandra's server whether the appraiser may run, and keeps it off", async () => {
+    vi.useFakeTimers();
+    const serverSwitch = createServerSwitch();
+
+    await serverSwitch.check();
+    await vi.advanceTimersByTimeAsync(60 * 60_000);
+
+    expect(Host.proxy).not.toHaveBeenCalled();
+    expect(serverSwitch.isAllowed()).toBe(false);
+  });
+
+  it("has no currency flip, and keeps its hotkey in the config", () => {
+    AppConfig().screenReading.flipKey = "F7";
+
+    expect(isFlipOn(AppConfig())).toBe(false);
+    expect(AppConfig().screenReading.flipKey).toBe("F7");
+  });
+
+  it("leaves the steps that it cannot do out of the guided setup", () => {
+    const done = doneSteps(AppConfig(), NO_LINK);
+
+    expect(shownSteps()).toEqual(["login", "account", "overlays"]);
+    expect(nextStep(done)).toBe("login");
+    expect(nextStep({ ...done, overlays: true }, "account")).toBeNull();
+  });
+
+  it.each([
+    ["Price check", PriceCheck, "sign-in to the trade site"],
+    ["Estimated value", EstimatedValue, "Sign in with Discord"],
+    ["Estimated value", EstimatedValue, "Share"],
+    ["Appraiser Overlay", PriceOverlay, "Currency flip"],
+    ["Appraiser Overlay", PriceOverlay, "above the XP bar"],
+  ])("hides on the page %s what it cannot do", async (_, page, text) => {
+    expect(await render(page)).not.toContain(text);
+    Reflect.deleteProperty(globalThis, "vaalcoreHost");
+    expect(await render(page)).toContain(text);
+  });
+
+  it("opens the guided setup when the host asks for it, and else leaves the page", async () => {
+    vi.stubGlobal("document", { documentElement: { lang: "" } });
+    let open: ((event: { isSetup: boolean }) => void) | undefined;
+    vi.mocked(Host.onEvent).mockImplementation((name, cb) => {
+      if (name === "MAIN->OVERLAY::open-settings") {
+        open = cb as (
+          event: IpcEventPayload<"MAIN->OVERLAY::open-settings">,
+        ) => void;
+      }
+      return new AbortController();
+    });
+    const app = createSSRApp(SettingsWindow, {
+      config: { wmId: 9, wmType: "settings", wmWants: "show", wmFlags: [] },
+    }).use(await init("en"));
+    app.provide("wm", {
+      widgets: shallowRef([]),
+      size: shallowRef({ width: 1920, height: 1080 }),
+      active: shallowRef(true),
+    });
+    let menu: Window | undefined;
+    app.mixin({
+      created(this: ComponentPublicInstance) {
+        if ("menuItems" in this) menu = this as Window;
+      },
+    });
+    await renderToString(app);
+    const page = () =>
+      present(menu).menuItems.find((item) => item.isSelected)?.name;
+
+    present(open)({ isSetup: false });
+    expect(page()).toBe("Hotkeys");
+    present(open)({ isSetup: true });
+    expect(page()).toBe("Guided setup");
+  });
+});

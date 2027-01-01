@@ -1,0 +1,37 @@
+{
+  "compilerOptions": {
+    "target": "esnext",
+    "module": "esnext",
+    "strict": true,
+    "jsx": "preserve",
+    "moduleResolution": "node",
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "esModuleInterop": true,
+    "allowJs": true,
+    "useDefineForClassFields": true,
+    "sourceMap": true,
+    "paths": {
+      "@/*": ["./src/*"],
+      "@ipc/*": ["../ipc/*"],
+      "@specs/*": ["./specs/*"]
+    },
+    "types": ["vite/client", "node"],
+    "lib": ["esnext", "dom", "dom.iterable"]
+  },
+  "vueCompilerOptions": {
+    "checkUnknownComponents": true
+  },
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.d.ts",
+    "src/**/*.tsx",
+    "src/**/*.vue",
+    "specs/**/*.ts"
+  ],
+  "references": [
+    {
+      "path": "./tsconfig.node.json"
+    }
+  ]
+}

@@ -26,7 +26,7 @@ pub fn page_folder() -> PathBuf {
     let program = std::env::current_exe().unwrap_or_default();
     let places = ["../Resources/page", "page"].map(|place| program.with_file_name("").join(place));
     let built = places.into_iter().find(|place| place.join("index.html").exists());
-    built.unwrap_or_else(|| concat!(env!("CARGO_MANIFEST_DIR"), "/../renderer/dist").into())
+    built.unwrap_or_else(|| concat!(env!("CARGO_MANIFEST_DIR"), "/../app/renderer/dist").into())
 }
 
 /// The program that starts the game with Boost. Only the bundle of a Mac app has it.
@@ -94,21 +94,6 @@ fn steam_folders(list: &str) -> impl Iterator<Item = PathBuf> {
     paths.map(|path| path.trim().trim_matches('"').replace(r"\\", r"\").into())
 }
 
-pub fn game_config() -> Option<PathBuf> {
-    let places = game_files(
-        "Preferences/poe2_production_Config.ini",
-        &[
-            r"Documents\My Games\Path of Exile 2\poe2_production_Config.ini",
-            r"OneDrive\Documents\My Games\Path of Exile 2\poe2_production_Config.ini",
-        ],
-        &[
-            ".local/share/Steam/steamapps/compatdata/2694490/pfx/drive_c/users/steamuser/Documents/My Games/Path of Exile 2/poe2_production_Config.ini",
-            "Documents/My Games/Path of Exile 2/poe2_production_Config.ini",
-        ],
-    );
-    newest(places)
-}
-
 /// Returns the file that the game wrote last, for a user with two installs.
 fn newest(places: Vec<PathBuf>) -> Option<PathBuf> {
     let changed = |place: &PathBuf| fs::metadata(place).and_then(|file| file.modified()).ok();
@@ -124,24 +109,15 @@ pub fn file_inside(folder: &Path, url_path: &str) -> Option<PathBuf> {
     (is_inside && is_plain && !relative.as_os_str().is_empty()).then(|| folder.join(relative))
 }
 
-/// Returns the value of a key in a section of the game's config file.
-pub fn ini_value<'a>(text: &'a str, section: &str, key: &str) -> Option<&'a str> {
-    let mut is_in_section = false;
-    for line in text.trim_start_matches('\u{FEFF}').lines().map(str::trim) {
-        if let Some(name) = line.strip_prefix('[') {
-            is_in_section = name.trim_end_matches(']') == section;
-        } else if is_in_section
-            && let Some((name, value)) = line.split_once('=')
-            && name.trim() == key
-        {
-            return Some(value.trim());
-        }
-    }
-    None
-}
-
 fn is_json_object(text: &str) -> bool {
     serde_json::from_str::<Value>(text).is_ok_and(|value| value.is_object())
+}
+
+/// Returns why a text is no config, or its version: a JSON object with a number as its version and a list of widgets.
+fn config_version(text: &str) -> Result<f64, &'static str> {
+    let config: Value = serde_json::from_str(text).map_err(|_| "it is not JSON")?;
+    let version = config["configVersion"].as_f64().ok_or("its configVersion is no number")?;
+    if config["widgets"].is_array() { Ok(version) } else { Err("its widgets are no list") }
 }
 
 /// Writes a file so that a crash leaves either the old or the new contents.
@@ -168,23 +144,29 @@ fn rename_with_retry(from: &Path, to: &Path) -> io::Result<()> {
     fs::rename(from, to)
 }
 
-/// Reads and writes the settings, with the rules of `main/src/host-files/ConfigStore.ts`.
+/// Reads and writes the settings, with the rules of `app/main/src/host-files/ConfigStore.ts`.
 pub struct ConfigStore {
     file: PathBuf,
     /// Set while the last read failed: the page then has the defaults, and a save would replace the user's file.
     has_failed: bool,
+    /// Set while the page has a config of which it replaced a part: the next save first copies the file.
+    pub is_repaired: bool,
 }
 
 impl ConfigStore {
     pub fn new(folder: &Path) -> Self {
-        ConfigStore { file: folder.join("apt-data").join("config.json"), has_failed: false }
+        ConfigStore {
+            file: folder.join("apt-data").join("config.json"),
+            has_failed: false,
+            is_repaired: false,
+        }
     }
 
     /// Returns the saved text or null, and why there is none when the file exists.
     pub fn load(&mut self) -> (Value, Value) {
         let file = self.file.display().to_string();
         let error = match fs::read_to_string(&self.file) {
-            Ok(text) if is_json_object(&text) => {
+            Ok(text) if config_version(&text).is_ok() => {
                 self.has_failed = false;
                 return (Value::String(text), Value::Null);
             }
@@ -193,14 +175,15 @@ impl ConfigStore {
                 return (Value::Null, Value::Null);
             }
             Err(error) if error.kind() != ErrorKind::InvalidData => error,
-            // Text that is not JSON, or bytes that are not text
+            // Text that is no config, or bytes that are not text
             _ => {
                 let backup = self.backup_file("broken");
                 match fs::rename(&self.file, &backup) {
                     Ok(()) => {
                         self.has_failed = false;
                         let backup = backup.display().to_string();
-                        let problem = json!({"reason": "not-json", "file": file, "backup": backup});
+                        let problem =
+                            json!({"reason": "no-config", "file": file, "backup": backup});
                         return (Value::Null, problem);
                     }
                     Err(error) => error,
@@ -212,12 +195,20 @@ impl ConfigStore {
         (Value::Null, json!({"reason": "unreadable", "file": file, "message": message}))
     }
 
-    pub fn save(&self, contents: &str) -> io::Result<()> {
+    pub fn save(&mut self, contents: &str) -> io::Result<()> {
         if self.has_failed {
             return Err(io::Error::other("the last read of the config failed"));
         }
-        if !is_json_object(contents) {
-            return Err(io::Error::other("the new config is not JSON"));
+        let new = config_version(contents).map_err(io::Error::other)?;
+        let old = fs::read_to_string(&self.file).ok().and_then(|text| config_version(&text).ok());
+        if self.is_repaired {
+            self.back_up("before-repair")?;
+            self.remove_old_repairs();
+            self.is_repaired = false;
+        }
+        if old.is_some_and(|old| old < new) {
+            // An older version of the app cannot read the new one
+            self.back_up("before-upgrade")?;
         }
         replace_file(&self.file, contents.as_bytes())
     }
@@ -227,8 +218,24 @@ impl ConfigStore {
         self.file.with_file_name(format!("config-{kind}-{time}.json"))
     }
 
-    fn back_up(&self) -> io::Result<()> {
-        match fs::copy(&self.file, self.backup_file("before-import")) {
+    /// Deletes the oldest copies from before a repair, and leaves one that it cannot delete.
+    fn remove_old_repairs(&self) {
+        const KEPT: usize = 5;
+        let entries = fs::read_dir(self.file.with_file_name("")).into_iter().flatten().flatten();
+        let mut copies: Vec<PathBuf> = entries.map(|entry| entry.path()).collect();
+        copies.retain(|path| {
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            name.starts_with("config-before-repair-")
+        });
+        copies.sort();
+        for path in copies.iter().take(copies.len().saturating_sub(KEPT)) {
+            let _ = fs::remove_file(path);
+        }
+    }
+
+    /// Copies the saved config to a file beside it, unless there is none.
+    fn back_up(&self, kind: &str) -> io::Result<()> {
+        match fs::copy(&self.file, self.backup_file(kind)) {
             Err(error) if error.kind() != ErrorKind::NotFound => Err(error),
             _ => Ok(()),
         }
@@ -241,7 +248,7 @@ impl ConfigStore {
         if !is_json_object(&text) {
             return Err(io::Error::other("the settings are not JSON"));
         }
-        self.back_up()?;
+        self.back_up("before-import")?;
         let images = uploads_folder();
         fs::create_dir_all(&images)?;
         if let Ok(entries) = fs::read_dir(source.join("files")) {
@@ -300,6 +307,10 @@ pub mod tests {
         folder
     }
 
+    pub fn config(version: u32) -> String {
+        format!(r#"{{"configVersion":{version},"widgets":[]}}"#)
+    }
+
     #[test]
     fn reads_the_folders_of_steam() {
         let list = "\"0\"\n{\n\t\"path\"\t\t\"E:\\\\Games\\\\Steam\"\n\t\"label\"\t\"\"\n}";
@@ -316,27 +327,50 @@ pub mod tests {
     }
 
     #[test]
-    fn reads_ini_values() {
-        let text = "\u{FEFF}[OTHER]\nshow=1\r\n[ACTION_KEYS]\r\nshow = 18\r\n";
-        assert_eq!(ini_value(text, "ACTION_KEYS", "show"), Some("18"));
-        assert_eq!(ini_value(text, "OTHER", "show"), Some("1"));
-        assert_eq!(ini_value(text, "ACTION_KEYS", "absent"), None);
-    }
-
-    #[test]
     fn keeps_a_users_config() {
         let folder = temporary_folder();
         let mut store = ConfigStore::new(&folder);
         assert_eq!(store.load(), (Value::Null, Value::Null));
-        store.save(r#"{"configVersion":64}"#).unwrap();
-        assert!(store.save("not json").is_err());
-        assert_eq!(store.load().0, r#"{"configVersion":64}"#);
+        store.save(&config(64)).unwrap();
+        for wrong in ["not json", "[]", r#"{"configVersion":64}"#, r#"{"widgets":[]}"#] {
+            assert!(store.save(wrong).is_err(), "{wrong}");
+        }
+        assert_eq!(store.load().0, config(64));
 
         fs::write(&store.file, "broken").unwrap();
         let (contents, problem) = store.load();
-        assert_eq!((contents, &problem["reason"]), (Value::Null, &json!("not-json")));
+        assert_eq!((contents, &problem["reason"]), (Value::Null, &json!("no-config")));
         assert_eq!(fs::read_to_string(problem["backup"].as_str().unwrap()).unwrap(), "broken");
-        assert!(store.save("{}").is_ok());
+        assert!(store.save(&config(86)).is_ok());
+    }
+
+    #[test]
+    fn copies_a_config_before_an_upgrade_and_a_repair() {
+        let folder = temporary_folder();
+        let mut store = ConfigStore::new(&folder);
+        let copies = |kind: &str| -> Vec<String> {
+            let entries = fs::read_dir(folder.join("apt-data")).unwrap().flatten();
+            let start = format!("config-before-{kind}-");
+            entries
+                .filter(|entry| entry.file_name().to_string_lossy().starts_with(&start))
+                .map(|entry| fs::read_to_string(entry.path()).unwrap())
+                .collect()
+        };
+        store.save(&config(64)).unwrap();
+        store.save(&config(64)).unwrap();
+        assert!(copies("upgrade").is_empty());
+        store.save(&config(86)).unwrap();
+        store.save(&config(86)).unwrap();
+        assert_eq!(copies("upgrade"), [config(64)]);
+
+        assert!(copies("repair").is_empty());
+        for _ in 0..7 {
+            store.is_repaired = true;
+            store.save(&config(86)).unwrap();
+            store.save(&config(86)).unwrap();
+            sleep(Duration::from_millis(2)); // the name of a copy has its time
+        }
+        assert_eq!(copies("repair").len(), 5);
     }
 
     #[test]
@@ -346,7 +380,7 @@ pub mod tests {
         // Reading a folder fails with another error than a missing file
         fs::create_dir_all(&store.file).unwrap();
         assert_eq!(store.load().1["reason"], "unreadable");
-        assert!(store.save("{}").is_err());
+        assert!(store.save(&config(86)).is_err());
         assert!(store.file.is_dir());
     }
 

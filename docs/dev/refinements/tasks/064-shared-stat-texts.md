@@ -2,7 +2,7 @@
 
 **Status:** open
 **Area:** data
-**Origin:** [renderer/src/parser/match-stats.ts](../../../../renderer/src/parser/match-stats.ts)
+**Origin:** [app/renderer/src/parser/match-stats.ts](../../../../app/renderer/src/parser/match-stats.ts)
 **Verified:** 2026-10-20
 
 `STAT_BY_MATCH_STR` returns every stat with a matcher text, and `statMatchForLine()` in
@@ -17,6 +17,8 @@ not distinguish, so the parser takes the first in file order:
   `# to Level of Despair Skills`, `# to Level of Enfeeble Skills`,
   `# to Level of Temporal Chains Skills` and `# to Level of Vulnerability Skills` (picked), and the
   option stat `# to Level of all # Skills`, whose English texts differ by the word `all`.
+- Spanish `Otorga Afinidad de desgaste menor` and `Otorga Afinidad de resiliencia menor`: the trade site has these
+  texts for the option of both `Grants Greater # Affinity` (picked) and `Grants Lesser # Affinity`.
 - Spanish `Tiene Esquirla de cristal`: the Sanctum stats `Has Crystal Shard` (picked) and
   `Has Glass Shard`.
 - German `+# gesamt zu allen Attributen`, and Traditional Chinese `+# 全能力 ` and `#% 元素抗性 `:
@@ -27,7 +29,7 @@ not distinguish, so the parser takes the first in file order:
 The Spanish texts may be translation errors in the generated data, which is an assumption not
 checked against the game.
 
-Done looks like: a `dataParser` run that writes distinct texts where the game data has them, which
+Done looks like: a `gamedata` run that writes distinct texts where the game data has them, which
 depends on [052](052-dataparser-older-than-committed-data.md); for texts the game itself shares, a
 rule in `statMatchForLine()` that reads more of the item, such as its unique name; and a parser case
 for one such line.
@@ -36,3 +38,4 @@ for one such line.
 
 - 2026-10-20: Found while the stat lookup by a matcher text was changed to return every stat with
   that text, which fixed the keystone rune lines and the keystone lines without a range.
+- 2026-12-30: Added the two Spanish texts of the affinities, which came with the data of that day.

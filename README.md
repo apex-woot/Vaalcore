@@ -1,4 +1,4 @@
-# ![Vaal Orb](./renderer/public/icon.png) Vaalcore
+# ![Vaal Orb](./app/renderer/public/icon.png) Vaalcore
 
 [![license: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-3b82f6)](LICENSE)
 
@@ -10,7 +10,7 @@ without Electron. Kalandra continues [Exiled Exchange 2](https://github.com/Kvan
 a fork of [Awakened PoE Trade](https://github.com/SnosMe/awakened-poe-trade) by SnosMe.
 
 [host/README.md](host/README.md) tells how to build and start it, and what it does not have. For those parts, use
-Kalandra itself, such as `Kalandra-Setup-0.27.3.exe` from its
+Kalandra itself, such as `Kalandra-Setup-1.2.0.exe` from its
 [releases](https://github.com/davidcristian/Kalandra/releases).
 
 ## Highlights
@@ -22,7 +22,7 @@ they are from the listings the search already got, leaves out likely price fixin
 that set its price, so the search finds items that sell for the same reasons as yours. It is on by default:
 [how it works](https://davidcristian.github.io/Kalandra/suggested-price).
 
-![A price check of a rare item, with the estimated value line above the listings](./docs/reference-images/SuggestedPrice.png)
+![A price check of a rare item, with the estimated value line above the listings](./docs/reference-images/readme/PriceCheck.png)
 
 ### Build guide
 
@@ -54,7 +54,7 @@ Vaalcore uses the settings folder of Kalandra, so your settings are there at the
 
 ### Development
 
-See [DEVELOPING.md](./DEVELOPING.md) to run and build the app, and [docs/dev/](./docs/dev/index.md) for the
+See [developing.md](./docs/dev/developing.md) to run and build the app, and [docs/dev/](./docs/dev/index.md) for the
 architecture, the decisions and the module docs. The rules every change follows are in [AGENTS.md](./AGENTS.md).
 
 ### Acknowledgments

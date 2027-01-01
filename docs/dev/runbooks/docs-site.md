@@ -5,7 +5,7 @@ The user docs are a VitePress site built from `docs/` and served at
 under the base path `/Kalandra/`. The developer docs in `docs/dev/` are left out of the site and
 read on GitHub ([ADR-0008](../adr/ADR-0008-developer-docs-layout.md)). The prose rules for every
 page are in [AGENTS.md](../../../AGENTS.md#prose). Setting up a machine:
-[DEVELOPING.md](../../../DEVELOPING.md).
+[developing.md](../developing.md).
 
 ## Setup
 
@@ -24,7 +24,7 @@ npm run dev
 `vitepress dev` prints the local address, `http://localhost:5173/Kalandra/` unless port 5173 is in
 use. The renderer's dev server also uses port 5173, and the server started second moves to the
 next free port. Start this one after the renderer's dev server, since main loads only port 5173
-(`main/build/script.mjs`). A page updates when its file is saved.
+(`app/main/build/script.mjs`). A page updates when its file is saved.
 
 ## Build and preview the build
 
@@ -80,7 +80,7 @@ request's checks ([architecture.md](../architecture.md#ci) lists what each workf
 `srcExclude: ['dev/**']` in `docs/.vitepress/config.js` keeps `docs/dev/` out of the build. A
 developer doc is plain GitHub markdown: one H1, no frontmatter, relative links to other developer
 docs and to repo files. The build's dead link check does not read `docs/dev/`. The `linkcheck`
-pre-commit hook, `scripts/linkcheck.py`, checks those links instead: each relative link must name a
+pre-commit hook, `tools/scripts/linkcheck.py`, checks those links instead: each relative link must name a
 file in the repo, and a heading that file has. It does not open web addresses, so check those by
 hand. The developer index is [docs/dev/index.md](../index.md).
 
@@ -88,9 +88,9 @@ hand. The developer index is [docs/dev/index.md](../index.md).
 
 The Docs workflow, `.github/workflows/pages.yml`, deploys the site.
 [architecture.md](../architecture.md#ci) lists which pushes start it and which start the Build
-workflow. To start it by hand: Actions, Docs, Run workflow, with `master` as the branch. Its one
-job runs `npm ci` and `npm run build` in `docs/`, then `actions/configure-pages`,
-`actions/upload-pages-artifact` with `docs/.vitepress/dist`, and `actions/deploy-pages` into the
+workflow. To start it by hand: Actions, Docs, Run workflow, with `master` as the branch. Its `build`
+job runs `npm ci` and `npm run build` in `docs/`, then `actions/upload-pages-artifact` with
+`docs/.vitepress/dist`. Its `deploy` job runs `actions/configure-pages` and `actions/deploy-pages` into the
 `github-pages` environment. One run deploys at a time: a new run waits for the running one, and a
 newer run replaces a run that waits (the `pages` concurrency group), so the newest commit deploys
 last.
@@ -100,8 +100,8 @@ pages a short time later.
 
 ## When it fails
 
-- **`Found dead link`.** Fix the link the message names and push again. The deploy job stops
-  before it uploads anything, so the site keeps the last deployed version.
+- **`Found dead link`.** Fix the link the message names and push again. The build job stops
+  before it uploads anything and the deploy job is skipped, so the site keeps the last deployed version.
 - **`npm ci` reports that `package.json` and `package-lock.json` are not in sync.** A dependency
   in `docs/package.json` changed without its lock file. Run `npm install` in `docs/` and commit
   `package-lock.json` together with `package.json`.

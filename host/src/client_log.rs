@@ -106,6 +106,11 @@ impl LogFollower {
         }
     }
 
+    /// Whether the log cannot be read, as before the game starts for the first time.
+    pub fn is_missing(&self) -> bool {
+        self.path.as_ref().is_some_and(|path| self.log.is_none() && !path.exists())
+    }
+
     /// Returns the line of the area after opening the log, and the lines since the last call.
     pub fn read(&mut self) -> (Option<String>, Vec<String>) {
         if let Some(log) = &mut self.log {

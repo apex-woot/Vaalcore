@@ -15,8 +15,8 @@ Kalandra continues [Exiled Exchange 2](https://github.com/Kvan7/Exiled-Exchange-
 
 - [Estimated value](/suggested-price): a price check estimates the value, a range and how reliable they are for any
   item, rares included, from the listings it already got. On by default.
-- [Stash prices](/stash-prices): put your loot into one public stash tab, and Kalandra prices every item in it while
-  you play. Press a hotkey to see the prices over the items.
+- [Stash prices](/stash-prices): open a stash tab, press a hotkey, and click the items you want to know about. Kalandra shows
+  their prices over them.
 
 ![A stash tab in the game, with a yellow price frame on each valuable item and a red trash icon on the rest](/reference-images/StashPricesMarks.png){:.rounded}
 
@@ -28,8 +28,9 @@ Kalandra continues [Exiled Exchange 2](https://github.com/Kvan7/Exiled-Exchange-
 4. [FAQ](/faq) and [Common issues](/issues): what to try when something does not work.
 
 Download Kalandra only from the [Download](/download) page or the
-[GitHub releases](https://github.com/davidcristian/Kalandra/releases). To report a bug or ask a question, open an
-issue on [GitHub](https://github.com/davidcristian/Kalandra/issues).
+[GitHub releases](https://github.com/davidcristian/Kalandra/releases). To report a bug, open an issue on
+[GitHub](https://github.com/davidcristian/Kalandra/issues). To ask a question or talk to other players, join
+[Kalandra's Discord server](https://kalandra.ashoal.com/discord).
 
 ## All pages
 
@@ -40,6 +41,7 @@ issue on [GitHub](https://github.com/davidcristian/Kalandra/issues).
 - [Quick start](/quick-start): the terms these pages use, how Kalandra reads an item, the default hotkeys and how to
   read the price check window.
 - [Features](/features): one short section per feature, each with a link to its page.
+- [Linux](/linux): running the AppImage on X11 / XWayland or opt-in native Wayland on KDE Plasma 6.
 
 ### Price check
 
@@ -47,8 +49,8 @@ issue on [GitHub](https://github.com/davidcristian/Kalandra/issues).
   from.
 - [Estimated value](/suggested-price): an experimental price, range and reliability worked out from the trade
   listings of a price check.
-- [Item info](/item-info): a summary of an item, such as weapon DPS, with buttons that open it on the wiki, PoEDB or
-  Craft of Exile.
+- [Item info](/item-info): a summary of an item, such as weapon DPS, with buttons that open it on the wiki, PoEDB,
+  Craft of Exile or FilterBlade.
 - [Map check](/map-check): marks the waystone mods you set as dangerous, warning or good.
 - [Private leagues](/private-leagues): price checking in a private league through the built-in browser.
 
@@ -58,13 +60,13 @@ issue on [GitHub](https://github.com/davidcristian/Kalandra/issues).
 - [Stash search](/stash-search): saved search texts that Kalandra types into the game's search box.
 - [Expedition prices](/expedition-prices): shows a price beside each reward of an Expedition Remnant.
 - [Ritual prices](/ritual-prices): prices the items of a Ritual that you click.
-- [Stash prices](/stash-prices): prices the items in a public stash tab of yours, and shows the prices over them when you
-  press a hotkey.
+- [Currency flip](/currency-flip): works out the gain of a trade on the Currency Exchange.
+- [Stash prices](/stash-prices): prices the items of a stash tab, and shows the prices over them.
 - [XP tracker](/xp-tracker): a widget that shows your level, your experience multiplier in the current area and how
   far you are from the level penalty.
 - [Extra widgets](/extra-widgets): the Image strip, Stopwatch, Notepad and Item search widgets.
 - [Chat commands](/chat-commands): send a chat command, such as `/hideout`, with one key.
-- [Item data](/item-data): an experimental widget that records crafting results to a CSV file.
+- [Item data](/item-data): a widget that records crafting results to a CSV file.
 - [Client log file](/client-log-parser): the format of `client-log.ndjson`, the file in which Kalandra stores the
   entries it reads from the game's log file.
 

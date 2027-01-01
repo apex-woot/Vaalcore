@@ -2,7 +2,7 @@
 
 **Status:** done 2026-10-26
 **Area:** renderer
-**Origin:** [renderer/src/web/stash-search/WidgetStashSearch.vue](../../../../renderer/src/web/stash-search/WidgetStashSearch.vue)
+**Origin:** [app/renderer/src/web/stash-search/WidgetStashSearch.vue](../../../../app/renderer/src/web/stash-search/WidgetStashSearch.vue)
 **Verified:** 2026-10-26
 
 `defaultInstances()` in `WidgetStashSearch.vue` gives `defaultConfig()` two Stash search widgets,
@@ -16,7 +16,7 @@ does the first search of a widget added from the menu. The other seven are Engli
 against the item text in the language it runs in, which
 [host task 009](../../host/tasks/009-stash-search.md) checks.
 
-The game export of 25 Oct 2026 in `dataParser/data/vendor/` has this for the other seven:
+The game export of 25 Oct 2026 in `tools/gamedata/data/vendor/` has this for the other seven:
 
 | Widget | Search text | Game data |
 | --- | --- | --- |
@@ -29,7 +29,7 @@ The game export of 25 Oct 2026 in `dataParser/data/vendor/` has this for the oth
 The first two need two client strings, which no committed `client_strings.js` has. These are the
 lines that `ClientString("WAYSTONE_TIER", ["ItemDisplayMapTier"])` and
 `ClientString("MARTIAL_WEAPON", ["SoulCoreCategoryWeapons"])` in
-`dataParser/src/constants/client_string_data.py` write into each language's file, as the tool
+`tools/gamedata/src/constants/client_string_data.py` write into each language's file, as the tool
 built them from that export:
 
 | Language | `WAYSTONE_TIER` | `MARTIAL_WEAPON` |
@@ -58,7 +58,7 @@ language.
 ## History
 
 - 2026-10-21: Found while the first search of a new Stash search widget was moved to the client
-  strings. The client strings have no text for most presets, and this clone cannot run `dataParser`.
+  strings. The client strings have no text for most presets, and this clone cannot run `gamedata`.
 - 2026-10-25: The data tool stopped writing `WAYSTONE_TIER`, which nothing read. The table now names
   its game client string id instead.
 - 2026-10-26: Presets that follow the game language added for the three searches whose game text

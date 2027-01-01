@@ -1,4 +1,4 @@
-//! The messages of `ipc/types.ts` that the page sends and this host uses.
+//! The messages of `app/ipc/types.ts` that the page sends and this host uses.
 
 use std::time::Duration;
 
@@ -10,8 +10,15 @@ use serde_json::Value;
 #[derive(Deserialize)]
 #[serde(tag = "name", content = "payload")]
 pub enum PageEvent {
-    #[serde(rename = "CLIENT->MAIN::save-config")]
-    SaveConfig { contents: String },
+    #[serde(rename = "CLIENT->MAIN::save-config", rename_all = "camelCase")]
+    SaveConfig {
+        contents: String,
+        /// The page got no config.json, so these settings are not the user's.
+        #[serde(default)]
+        is_file_unread: bool,
+    },
+    #[serde(rename = "CLIENT->MAIN::config-repaired")]
+    ConfigRepaired,
     #[serde(rename = "CLIENT->MAIN::update-host-config")]
     UpdateHostConfig(Box<HostConfig>),
     #[serde(rename = "CLIENT->MAIN::user-action")]
@@ -25,17 +32,23 @@ pub enum PageEvent {
     #[serde(rename = "OVERLAY->MAIN::focus-game")]
     FocusGame,
     #[serde(rename = "OVERLAY->MAIN::focus-overlay")]
-    FocusOverlay {},
+    FocusOverlay,
+    /// The answer is an `item-copied` with the same id.
+    #[serde(rename = "OVERLAY->MAIN::copy-item")]
+    CopyItem { id: String, at: Option<Point> },
     #[serde(rename = "OVERLAY->MAIN::track-area")]
     TrackArea(TrackArea),
     #[serde(rename = "OVERLAY->MAIN::controller-press")]
     ControllerPress { buttons: Vec<u32> },
-    /// What this host leaves out on purpose: it has one page, and it does not read the screen.
+    /// What this host leaves out on purpose: it has one page, it does not read the screen, and it has no account on
+    /// Kalandra's website and no shortcut portal of Wayland.
     #[serde(
         rename = "CLIENT->MAIN::used-recently",
-        alias = "OVERLAY->MAIN::copy-item",
         alias = "OVERLAY->MAIN::read-text",
-        alias = "OVERLAY->MAIN::reading-shown"
+        alias = "OVERLAY->MAIN::reading-shown",
+        alias = "CLIENT->MAIN::account-action",
+        alias = "CLIENT->MAIN::price-sample",
+        alias = "CLIENT->MAIN::configure-desktop-shortcuts"
     )]
     LeftOut(IgnoredAny),
 }
@@ -54,6 +67,7 @@ impl PageEvent {
 #[serde(tag = "action", rename_all = "kebab-case")]
 pub enum UserAction {
     Quit,
+    OpenSetup,
     StashSearch {
         text: String,
     },
@@ -83,13 +97,14 @@ pub struct HostConfig {
     /// Milliseconds that the game gets to copy an item before the first look at the clipboard.
     pub initial_delay: f64,
     pub client_log: Option<String>,
-    pub game_config: Option<String>,
     pub stash_scroll: bool,
     pub overlay_key: String,
     pub window_title: String,
     pub read_client_log: bool,
     pub always_show_overlay: bool,
     pub start_with_game: bool,
+    /// None from a page that could not read the saved settings.
+    pub builtin_browser: Option<bool>,
     pub problems: Vec<String>,
 }
 
@@ -107,12 +122,12 @@ impl TryFrom<Value> for HostConfig {
             restore_clipboard: fields.value("restoreClipboard", false),
             initial_delay: fields.value("initialDelay", 48.0),
             client_log: fields.value("clientLog", None),
-            game_config: fields.value("gameConfig", None),
             stash_scroll: fields.value("stashScroll", true),
             overlay_key: fields.value("overlayKey", "Shift + Space".into()),
             window_title: fields.value("windowTitle", "Path of Exile 2".into()),
             read_client_log: fields.value("readClientLog", false),
             always_show_overlay: fields.value("alwaysShowOverlay", false),
+            builtin_browser: fields.value("builtinBrowser", None),
             // The only one that the page may leave out
             start_with_game: fields.payload.get("startWithGame").is_some()
                 && fields.value("startWithGame", false),
@@ -205,6 +220,29 @@ pub struct Rect {
     pub height: f64,
 }
 
+/// The area that the mouse was in during a copy, in CSS pixels of the screen.
+#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize)]
+pub struct CursorArea {
+    pub left: f64,
+    pub top: f64,
+    pub right: f64,
+    pub bottom: f64,
+}
+
+impl CursorArea {
+    /// The smallest area with all of the places, or the corner of the screen without one.
+    pub fn around(places: &[Point]) -> Self {
+        let [first, rest @ ..] = places else { return Self::default() };
+        let start = CursorArea { left: first.x, top: first.y, right: first.x, bottom: first.y };
+        rest.iter().fold(start, |area, place| CursorArea {
+            left: area.left.min(place.x),
+            top: area.top.min(place.y),
+            right: area.right.max(place.x),
+            bottom: area.bottom.max(place.y),
+        })
+    }
+}
+
 impl Rect {
     pub fn contains(&self, point: Point) -> bool {
         point.x >= self.x
@@ -230,7 +268,7 @@ pub mod tests {
 
     use super::*;
 
-    /// The examples that `renderer/specs/web/host-contract.test.ts` writes with the types of `ipc/`.
+    /// The examples that `app/renderer/specs/web/host-contract.test.ts` writes with the types of `app/ipc/`.
     pub fn contract() -> Value {
         serde_json::from_str(include_str!("contract.json")).unwrap()
     }
@@ -276,7 +314,7 @@ pub mod tests {
         }
     }
 
-    /// A new or renamed field in `ipc/` fails here. Read it, or add it to this list when this host has no use for it.
+    /// A new or renamed field in `app/ipc/` fails here. Read it, or add it to this list when this host has no use for it.
     #[test]
     fn reads_each_field_except_these() {
         let mut unread: Vec<String> = Vec::new();
@@ -304,17 +342,18 @@ pub mod tests {
         assert_eq!(
             unread,
             [
+                "CLIENT->MAIN::update-host-config/browserLink",
+                "CLIENT->MAIN::update-host-config/currencyFlip",
                 "CLIENT->MAIN::update-host-config/expeditionPrices",
                 "CLIENT->MAIN::update-host-config/hideOverlayOnBlur",
                 "CLIENT->MAIN::update-host-config/language",
-                "CLIENT->MAIN::update-host-config/libraryAlpha",
                 "CLIENT->MAIN::update-host-config/libraryOutputPath",
+                "CLIENT->MAIN::update-host-config/logItems",
                 "CLIENT->MAIN::update-host-config/logKeys",
                 "CLIENT->MAIN::update-host-config/stashCapture",
                 "CLIENT->MAIN::write-data/data",
                 "CLIENT->MAIN::write-data/header",
                 "CLIENT->MAIN::write-data/text",
-                "OVERLAY->MAIN::focus-overlay/byController",
                 "OVERLAY->MAIN::track-area/dpr",
             ]
         );

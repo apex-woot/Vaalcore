@@ -70,6 +70,14 @@ pub fn cursor() -> Point {
     pointer().0
 }
 
+pub fn move_mouse(place: Point) {
+    with_server(|server| {
+        let (x, y) = (place.x as i16, place.y as i16);
+        let connection = &server.connection;
+        connection.warp_pointer(0u32, server.root, 0, 0, 0, 0, x, y).ok()?.check().ok()
+    });
+}
+
 /// X11 does not count copies.
 pub fn clipboard_count() -> Option<i64> {
     None

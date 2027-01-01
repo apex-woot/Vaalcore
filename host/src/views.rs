@@ -201,6 +201,12 @@ impl Views {
         self.loading = None;
     }
 
+    /// Deletes what the sites of the built-in browser stored, with the sign-in to the trade site.
+    pub fn delete_browser_data(&mut self) -> wry::Result<()> {
+        self.close_browser();
+        self.page.clear_all_browsing_data()
+    }
+
     pub fn browser_event(&mut self, panel: &Panel, event: BrowserEvent) {
         match event {
             BrowserEvent::Started(url) => {

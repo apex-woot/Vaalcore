@@ -58,8 +58,8 @@ impl Hotkeys {
     }
 
     /// Replaces the hotkeys, none of which may be registered at the time.
-    pub fn set(&mut self, shortcuts: &[Shortcut], show_mods: Mods) {
-        let (kept, left) = keys::registrable(shortcuts, show_mods);
+    pub fn set(&mut self, shortcuts: &[Shortcut]) {
+        let (kept, left) = keys::registrable(shortcuts);
         self.entries.clear();
         self.clicks.clear();
         for shortcut in kept {

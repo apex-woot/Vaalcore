@@ -54,15 +54,22 @@ read stat groups are not needed either, since Kalandra reads them in its own loo
 2. **Cherry-pick one commit:**
 
    ```shell
-   git cherry-pick -e <commit>
+   git cherry-pick -e -X subtree=app <commit>
    ```
+
+   Upstream has `main/`, `renderer/` and `ipc/` in its root, and Kalandra has them in `app/`
+   ([ADR-0016](../adr/ADR-0016-repository-layout.md)). `-X subtree=app` puts every path of the commit
+   under `app/`. Without it, git finds only the files that still resemble upstream's and leaves the
+   rest in a new `renderer/` folder in the root. For a commit that also changes a file outside the
+   three folders, such as `docs/faq.md`, move that change to its place here by hand, since the option
+   puts it in `app/` too.
 
    Git applies the change, keeps the commit's author, records you as the committer, and opens the
    upstream message in the editor. Rewrite it in the format [AGENTS.md](../../../AGENTS.md#commits)
    sets: `type(scope)?: subject`, a body of at most 50 words, and no issue or pull request numbers,
    such as the `Fixes #<number>` at the end of some upstream messages.
 
-   Without an editor, as in an agent's shell, run `git cherry-pick <commit>` and then
+   Without an editor, as in an agent's shell, run `git cherry-pick -X subtree=app <commit>` and then
    `git commit --amend -m "<subject>" -m "<body>"`. An amend keeps the author.
 
    Never add `-x`: it appends `(cherry picked from commit <hash>)` to the message, and a commit
@@ -70,7 +77,7 @@ read stat groups are not needed either, since Kalandra reads them in its own loo
    merged, one at a time.
 3. **Resolve conflicts.** Git stops with `CONFLICT` lines naming each file. A file conflicts when
    Kalandra and upstream changed the same lines, as the rename to Kalandra did across the tree: the
-   names, the repo links, the app ID, the five version places ([release.md](release.md)) and the
+   names, the repo links, the app ID, the four version places ([release.md](release.md)) and the
    price source. Keep Kalandra's side for those and upstream's side for the fix. Then:
 
    ```shell
@@ -83,7 +90,7 @@ read stat groups are not needed either, since Kalandra reads them in its own loo
    you as the committer.
 5. **Run the checks** that [AGENTS.md](../../../AGENTS.md#what-every-change-must-pass) lists for
    the parts the commit touches. A bug fix needs a test that fails without it, and a parser fix
-   needs the real copied item text as a case under `renderer/specs/Parser/`. When the upstream
+   needs the real copied item text as a case under `app/renderer/specs/Parser/`. When the upstream
    commit has no test, add one in a commit of your own after it. Name each in-game behavior the
    fix changes by its entry in [in-game-check.md](in-game-check.md), for the maintainer to check.
 6. **Keep the notice.** The code is under the MIT License notice in `LICENSES/MIT.txt`, which

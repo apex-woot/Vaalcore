@@ -1,11 +1,11 @@
 #!/bin/bash
-# Builds the page in renderer/ and the host, and puts them in host/dist/: an app on a Mac, a folder elsewhere.
+# Builds the page in app/renderer/ and the host, and puts them in host/dist/: an app on a Mac, a folder elsewhere.
 # On a Mac, SIGN_IDENTITY picks a certificate. The default is the first one for code signing, or an ad hoc signature.
 set -euo pipefail
 cd "$(dirname "$0")"
 
 (
-  cd ../renderer
+  cd ../app/renderer
   [ -d node_modules ] || npm ci
   npm run make-index-files
   npm run build
@@ -21,7 +21,7 @@ if [ "$(uname)" != Darwin ]; then
   mkdir dist/Vaalcore
   cp target/release/vaalcore* dist/Vaalcore/
   rm -f dist/Vaalcore/*.d dist/Vaalcore/*.pdb
-  cp -r ../renderer/dist dist/Vaalcore/page
+  cp -r ../app/renderer/dist dist/Vaalcore/page
   find dist/Vaalcore/page -name '*.map' -delete
   cp -r ../LICENSE* dist/Vaalcore/
   exit
@@ -32,7 +32,7 @@ version=$(awk -F '"' '/^version/ { print $2; exit }' Cargo.toml)
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp target/release/vaalcore "$app/Contents/MacOS/Vaalcore"
 cp -r icons/icon.icns ../LICENSE* "$app/Contents/Resources/"
-rsync -a --exclude '*.map' ../renderer/dist/ "$app/Contents/Resources/page/"
+rsync -a --exclude '*.map' ../app/renderer/dist/ "$app/Contents/Resources/page/"
 # The launcher looks for the library in ../Resources
 cp ../boost/build/standalone "$app/Contents/MacOS/start-with-boost"
 cp ../boost/build/libpoe2boost.dylib "$app/Contents/Resources/"

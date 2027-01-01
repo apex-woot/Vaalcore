@@ -1,4 +1,4 @@
-//! Asks the user's own AI program, with the account that it is signed in to (ADR-0016).
+//! Asks the user's own AI program, with the account that it is signed in to (ADR-0025).
 
 use std::fs;
 use std::io::{self, ErrorKind, Read, Write};

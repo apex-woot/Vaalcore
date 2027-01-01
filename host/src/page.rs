@@ -1,4 +1,4 @@
-//! Answers the addresses of the page in `renderer/`, which loads without a local server.
+//! Answers the addresses of the page in `app/renderer/`, which loads without a local server.
 
 use std::error::Error;
 use std::fs;
@@ -19,9 +19,9 @@ pub const SCHEME: &str = "vaalcore";
 pub const ORIGIN: &str =
     if cfg!(windows) { "http://vaalcore.localhost" } else { "vaalcore://localhost" };
 
-/// The rules of `renderer/content-security-policy.ts`.
+/// The rules of `app/renderer/content-security-policy.ts`.
 const SECURITY_POLICY: &str = "default-src 'self'; script-src 'self'; \
-    style-src 'self' 'unsafe-inline'; img-src 'self' https://web.poecdn.com; font-src 'self'; \
+    style-src 'self' 'unsafe-inline'; img-src 'self' blob: https://web.poecdn.com; font-src 'self'; \
     connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'";
 
 /// What the page's requests need from the main thread, which owns the web views and the log.
@@ -70,7 +70,7 @@ fn json_answer(body: &Value) -> Answer {
     with_type(body.to_string().into_bytes(), "application/json")
 }
 
-/// Only a script of the page can send this header, as main/src/proxy.ts says.
+/// Only a script of the page can send this header, as app/main/src/proxy.ts says.
 fn is_from_script(request: &Request<Vec<u8>>) -> bool {
     request.headers().contains_key("x-kalandra-proxy")
 }
@@ -157,6 +157,8 @@ impl Page {
             "updater": { "state": "initial" },
             "contents": contents,
             "configProblem": problem,
+            // This host writes none
+            "csvFolder": "",
         })
     }
 
@@ -263,7 +265,7 @@ fn file(folder: &Path, path: &str) -> Answer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::files::tests::temporary_folder;
+    use crate::files::tests::{config, temporary_folder};
     use crate::messages::tests::{contract, field_names};
 
     fn page() -> Page {
@@ -297,7 +299,7 @@ mod tests {
 
     #[test]
     fn has_the_security_policy_of_the_renderer() {
-        let source = include_str!("../../renderer/content-security-policy.ts");
+        let source = include_str!("../../app/renderer/content-security-policy.ts");
         let rules =
             source.lines().filter_map(|line| line.trim().strip_prefix('"')?.strip_suffix("\","));
         assert_eq!(rules.collect::<Vec<_>>().join("; "), SECURITY_POLICY);
@@ -374,10 +376,10 @@ mod tests {
     #[test]
     fn sends_the_saved_config() {
         let page = page();
-        page.store.lock().unwrap().save(r#"{"a":1}"#).unwrap();
+        page.store.lock().unwrap().save(&config(86)).unwrap();
         let state: Value =
             serde_json::from_slice(send(&page, Method::GET, "/config", b"").body()).unwrap();
-        assert_eq!(state["contents"], r#"{"a":1}"#);
+        assert_eq!(state["contents"], config(86));
         assert_eq!(state["configProblem"], Value::Null);
         let example = &contract()["hostState"];
         assert_eq!(field_names(&state), field_names(example));

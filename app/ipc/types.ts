@@ -1,0 +1,342 @@
+import type { SavedConfig } from "./config-problem";
+export interface HostConfig {
+  shortcuts: ShortcutAction[];
+  controllerActions: Array<import("./hotkeys").ControllerAction>;
+  restoreClipboard: boolean;
+  clientLog: string | null;
+  stashScroll: boolean;
+  overlayKey: string;
+  logKeys: boolean;
+  windowTitle: string;
+  readClientLog: boolean;
+  logItems: boolean;
+  libraryOutputPath: string | null;
+  initialDelay: number;
+  alwaysShowOverlay: boolean;
+  hideOverlayOnBlur: boolean;
+  stashCapture: boolean;
+  expeditionPrices: boolean;
+  currencyFlip: boolean;
+  language: string;
+  browserLink: boolean;
+  /** Null from a page that could not read the saved settings. */
+  builtinBrowser: boolean | null;
+}
+
+/** The settings that only `host/` uses too. */
+export interface VaalcoreConfig extends HostConfig {
+  startWithGame: boolean;
+}
+
+export interface ShortcutAction {
+  shortcut: string;
+  keepModKeys?: true;
+  action:
+    | {
+        type: "copy-item";
+        focusOverlay?: boolean;
+        target: string;
+      }
+    | {
+        type: "trigger-event";
+        target: string;
+      }
+    | {
+        type: "stash-search";
+        text: string;
+      }
+    | {
+        type: "toggle-overlay";
+      }
+    | {
+        type: "paste-in-chat";
+        text: string;
+        send: boolean;
+      };
+}
+
+export type UpdateInfo =
+  | {
+      state: "initial" | "checking-for-update";
+    }
+  | {
+      state: "update-available";
+      version: string;
+      noDownloadReason: "not-supported" | "disabled-by-flag" | null;
+    }
+  | {
+      state: "update-downloaded";
+      version: string;
+    }
+  | {
+      state: "update-not-available" | "error";
+      checkedAt: number;
+    };
+
+export interface HostState {
+  contents: string | null;
+  configProblem: import("./config-problem").ConfigProblem | null;
+  version: string;
+  csvFolder: string;
+  updater: UpdateInfo;
+}
+
+export type IpcEvent =
+  // events that have meaning only in Overlay mode:
+  | IpcOverlayAttached
+  | IpcFocusChange
+  | IpcVisibility
+  | IpcFocusGame
+  | IpcOverlayRenderState
+  | IpcOpenSettings
+  | IpcHideExclusiveWidget
+  | IpcTrackArea
+  // events used by any type of Client:
+  | IpcSaveConfig
+  | IpcConfigRepaired
+  | IpcUpdaterState
+  | IpcGameLog
+  | IpcClientIsActive
+  | IpcLogEntry
+  | IpcHostConfig
+  | IpcWidgetAction
+  | IpcItemText
+  | IpcConfigChanged
+  | IpcUserAction
+  | IpcWriteToFile
+  | import("./library").IpcLibrarySession
+  | import("./hotkeys").IpcHotkeys
+  | import("./text-reading").IpcReadText
+  | import("./text-reading").IpcTextRead
+  | import("./screen-reading").IpcScreenReading
+  | import("./browser-link").IpcBrowserLink
+  | import("./built-in-browser").IpcBuiltInBrowserData
+  | import("./account").IpcAccountEvent
+  | import("./renderer-log").IpcRendererLogEntry;
+
+export type IpcEventPayload<
+  Name extends IpcEvent["name"],
+  T extends IpcEvent = IpcEvent,
+> = T extends { name: Name; payload: infer P } ? P : never;
+
+type IpcOverlayAttached = Event<"MAIN->OVERLAY::overlay-attached">;
+
+type IpcFocusChange = Event<
+  "MAIN->OVERLAY::focus-change",
+  {
+    game: boolean;
+    overlay: boolean;
+  }
+>;
+
+type IpcVisibility = Event<
+  "MAIN->OVERLAY::visibility",
+  {
+    isVisible: boolean;
+  }
+>;
+
+type IpcFocusGame = Event<"OVERLAY->MAIN::focus-game">;
+
+type IpcOverlayRenderState = Event<
+  "OVERLAY->MAIN::render-state",
+  {
+    shouldShow: boolean;
+  }
+>;
+
+type IpcHideExclusiveWidget = Event<"MAIN->OVERLAY::hide-exclusive-widget">;
+
+/** The menu of `host/` opens the Settings window, or an `open-setup` its page with the guided setup. */
+type IpcOpenSettings = Event<
+  "MAIN->OVERLAY::open-settings",
+  { isSetup: boolean }
+>;
+
+type IpcTrackArea = Event<
+  "OVERLAY->MAIN::track-area",
+  {
+    holdKey: string;
+    closeThreshold: number;
+    from: { x: number; y: number };
+    area: { x: number; y: number; width: number; height: number };
+    dpr: number;
+  }
+>;
+
+type IpcHostConfig = Event<"CLIENT->MAIN::update-host-config", HostConfig>;
+
+type IpcClientIsActive = Event<
+  "CLIENT->MAIN::used-recently",
+  {
+    isOverlay: boolean;
+  }
+>;
+
+type IpcSaveConfig = Event<"CLIENT->MAIN::save-config", SavedConfig>;
+
+/** The page replaced a part of the config.json it loaded, so main copies the file before the next save. */
+type IpcConfigRepaired = Event<"CLIENT->MAIN::config-repaired">;
+
+type IpcConfigChanged = Event<"MAIN->CLIENT::config-changed", SavedConfig>;
+
+type IpcLogEntry = Event<
+  "MAIN->CLIENT::log-entry",
+  {
+    message: string;
+  }
+>;
+
+type IpcWidgetAction = Event<
+  "MAIN->CLIENT::widget-action",
+  { target: string; byController?: boolean }
+>;
+
+type IpcItemText = Event<
+  "MAIN->CLIENT::item-text",
+  {
+    target: string;
+    clipboard: string;
+    item?: unknown;
+    position: { x: number; y: number };
+    focusOverlay: boolean;
+  }
+>;
+
+type IpcGameLog = Event<
+  "MAIN->CLIENT::game-log",
+  {
+    lines: string[];
+  }
+>;
+
+type IpcUpdaterState = Event<"MAIN->CLIENT::updater-state", UpdateInfo>;
+
+// Hotkeyable actions are defined in `ShortcutAction`.
+// Actions below are triggered by user interaction with the UI.
+type IpcUserAction = Event<
+  "CLIENT->MAIN::user-action",
+  | {
+      action: "check-for-update" | "update-and-restart" | "quit" | "open-setup";
+    }
+  | {
+      action: "stash-search";
+      text: string;
+    }
+>;
+
+type IpcWriteToFile = Event<
+  "CLIENT->MAIN::write-data",
+  | {
+      action: "log-item";
+      text: string;
+    }
+  | import("./library").LibrarySessionWrite
+  | {
+      action: "client-log-event";
+      data: ClientLogEvent;
+    }
+>;
+
+export type ClientLogEvent =
+  | GeneralLogEvent
+  | LoadZoneEvent
+  | LevelUpEvent
+  | GameVersionEvent
+  | AltTabEvent
+  | NpcEvent
+  | PlayerDeathEvent
+  | PassiveTreeEvent
+  | PermanentBonusEvent
+  | SkillPointEvent
+  | MapNavEvent
+  | AfkEvent;
+
+interface BaseLogEvent {
+  ts: number;
+  ms: number;
+}
+
+export type GeneralLogEvent = BaseLogEvent & {
+  type: "log" | "game-start";
+};
+
+export type LoadZoneEvent = BaseLogEvent & {
+  type: "load-zone";
+  zone: string;
+  areaLevel: number;
+  seed: number;
+};
+
+export type LevelUpEvent = BaseLogEvent & {
+  type: "level-up";
+  charName: string;
+  charClass: string;
+  level: number;
+};
+
+export type GameVersionEvent = BaseLogEvent & {
+  type: "game-version";
+  version: string;
+};
+
+export type AltTabEvent = BaseLogEvent & {
+  type: "alt-tab";
+  gameFocused: boolean;
+};
+
+export type NpcEvent = BaseLogEvent & {
+  type: "npc";
+  npcName: string;
+  message: string;
+};
+
+export type PlayerDeathEvent = BaseLogEvent & {
+  type: "player-death";
+  charName: string;
+};
+
+export type PassiveTreeEvent = BaseLogEvent & {
+  type: "passive-tree";
+  allocate: boolean;
+  nodeId: string;
+  nodeName: string;
+};
+
+export type PermanentBonusEvent = BaseLogEvent & {
+  type: "permanent-bonus";
+  permanentBonus: string;
+  charName: string;
+};
+
+export type SkillPointEvent = BaseLogEvent & {
+  type: "skill-point";
+  points: number;
+  pointType:
+    | "passive"
+    | "weapon-set"
+    | "atlas"
+    // all atlas sub trees
+    | "map-boss"
+    | "arbiter-boss"
+    | "abyss"
+    | "ritual"
+    | "delirium"
+    | "expedition"
+    | "breach";
+};
+
+export type MapNavEvent = BaseLogEvent & {
+  type: "map-nav";
+  mapName: string;
+};
+
+export type AfkEvent = BaseLogEvent & {
+  type: "afk";
+  isAfk: boolean;
+};
+
+interface Event<TName extends string, TPayload = undefined> {
+  name: TName;
+  payload: TPayload;
+}

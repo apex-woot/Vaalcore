@@ -1,5 +1,11 @@
 node_modules
-*/dist/**
+app/*/dist/**
+extension/dist/
+extension/dist-dev/
+extension/dist-firefox/
+extension/dist-firefox-dev/
+extension/coverage/
+Kalandra-Extension*.zip
 
 # local env files
 .env.local
@@ -33,4 +39,4 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 htmlcov/
-priceService/.env
+services/prices/.env

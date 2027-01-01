@@ -11,13 +11,12 @@ versions.
 ## Turn it off
 
 The estimated value is on by default. To turn it off, uncheck **Show estimated value (experimental)** in
-Settings, **Estimated value** page, and click **Save**. While it is on, the price check also searches the trade site at
+Settings, **Estimated value** page, and click **Save** if it shows. While it is on, the price check also searches the trade site at
 once for a normal, magic or rare item, as it does for a unique, so the line has listings to work from. The two toggles
 under **Perform an auto search, when pressing** on the **Price check** page still turn that search off.
 
-**Enable stash prices**, on the **Stash prices** page, turns on, with the [price overlay](/settings#price-overlay) on, [stash prices](/stash-prices), which prices the items of a
-public stash tab of yours with the estimated value. It is off by default, and unchecking the estimated value turns it
-off too.
+The [Appraiser Overlay](/settings#appraiser-overlay) needs the estimated value to price items in your stash, Expeditions and Rituals.
+Unchecking the estimated value turns the Appraiser Overlay off too, and it cannot go on again without it.
 
 For a rare item, it also turns on the filters of the stats that set most of an item's price, at any tier: skill
 levels, Critical Hit Chance and Critical Damage Bonus, Spell Damage, elemental and attack damage, damage gained as extra damage, Attack and Cast
@@ -25,20 +24,39 @@ Speed, Spirit, the part of Armour that also applies to Elemental Damage, and Rar
 on you or mana per kill, stay off, so the search finds items that sell for the same reasons as yours.
 If the item has both damage added to attacks and damage that those attacks do not use, such as Chaos Damage beside Physical
 Damage to Attacks, only the one with the better tier turns on: few builds use both, and the few items with both ask far more.
+The same goes for levels of Minion Skills beside stats that only your own hits use, such as Critical Damage Bonus.
 An attack weapon, such as a dagger or a bow, is searched by its DPS too.
 Spirit is searched from the exact roll up, not a little below it, since an item with one Spirit less can sell for much less.
 If the base of the item also has Rarity of Items found, as a Gold Amulet does, that turns on beside the modifier.
 On a ring, Strength, Dexterity or Intelligence turns on when one modifier of tier 1 gives all of it.
+On boots, gloves and body armours with Energy Shield, the total Mana turns on when they have a Mana modifier of tier 1.
 If no filter would be on, it turns on the modifiers of tier 1, so a rare item is not compared with all others of its kind.
 
-A magic item with a high item level or a modifier of tier 1 sells as a base to craft on. For one you can still modify, at item
-level 79 or more (78 for a wand or a staff) or with a tier 1 modifier that it searches for, it turns on the same filters and a **Rarity: Magic** filter, so the search leaves out finished
-rare items. Turn that filter off to search every rarity. If an item of a high level has none of these stats, it turns on the item level
-filter instead, so the search leaves out cheap bases of a lower level. A tablet or
-a Waystone does not get the filter, since its item level does not matter.
+A rare item with a fractured modifier can sell as a base to craft on too. The price check starts on the
+**Base item** tab when the item has at most three modifiers, item level 79 or more (78 for a wand or a staff), and a fractured modifier of tier 1
+that is one of the stats above, while the other modifiers are of tier 3 or worse and none of these stats. A jewel always starts on **Pseudo**. The search then compares it with
+items of the same base that have that fractured modifier and as many empty modifiers. Few of these are for sale, so it can find too few
+listings. Click **Pseudo**, then **Search**, to compare it as any other rare item. [Stash prices](/stash-prices) search such an item the same way.
 
-A magic jewel is searched among magic jewels with all its modifiers on, since they are all that sets its price.
-For a rare jewel, every damage, speed and critical hit modifier also counts as valuable, such as Damage with Bows.
+A magic item with a high item level or a modifier of tier 1 sells as a base to craft on. For one you can still modify, at item
+level 79 or more (78 for a wand or a staff) or with a tier 1 modifier that it searches for, it turns on the same filters on the **Pseudo** tab.
+If an item of a high level has none of these stats, it turns on the item level filter instead, so the search leaves out
+cheap bases of a lower level. A tablet or a Waystone does not get that filter, since its item level does not matter.
+
+Every magic item is searched among magic items only, so the search leaves out finished rare items. Click **Magic** at the
+top of the filters to search every rarity but unique. If your item, other than a Waystone, has an empty prefix or suffix
+that a buyer can still fill, the search finds only items with the same one empty. Turn the **Empty Modifier** filter off
+to leave that out.
+
+The price check opens on the **Base item** tab for a magic item that has one. The estimated value then comes from magic
+items of the same base and of your item level or more, by the modifiers of tier 1 and 2 and by each modifier that Kalandra also
+turns on in **Pseudo** as one of the stats above, at any tier. Another modifier of a worse tier does not count there, such as Life, a
+resistance or a weapon's damage. If it should, or if the line shows too few listings, click **Pseudo**, then **Search**, to compare the item on
+any base. [Stash prices](/stash-prices#how-the-items-are-priced) always use the **Pseudo** filters, so their price can differ.
+
+On the **Pseudo** tab, a magic jewel is searched with all its modifiers on, since they are all that sets its price.
+For a rare jewel, every damage, speed and critical hit modifier also counts as valuable, such as Damage with Bows, and so do
+Maximum Rage, Rage on Melee Hit, the magnitude of ailments such as Bleeding, and damage that penetrates resistances.
 
 A rare Waystone is searched by its bonuses: pack size, drop chance, monster rarity, monster effectiveness and item rarity.
 Its modifiers stay off. If that finds too few listings, turn off the bonuses you care about least.
@@ -52,7 +70,8 @@ For example: **Estimated value:** `~ 5 ex (5 ~ 6 ex)` **high reliability**, afte
 - The range in brackets, from a price for a quick sale to one to try when you can wait. Each end has its own currency, such as
   `4 c ~ 1.8 div`, and one price shows when both ends are the same.
 - The reliability: **high reliability**, **medium reliability** or **low reliability**.
-- **too few listings** when fewer than three sellers are left to count.
+- **too few listings** when fewer than three sellers are left to count. A corrupted item is compared only with corrupted
+  ones, which can be few: click **Corrupted** until it shows **Corrupted / Not Corrupted**, then **Search**, to compare it with both.
 
 Point at the line to see that the feature is experimental, how many sellers the price counts and how many it left
 out as likely price fixing.
@@ -88,6 +107,13 @@ prices are. Turn on more filters to compare with items like yours.
 
 The numbers of sellers and the ranges were chosen with a simulated market, where the real value of an item is known. With 20 listings, the estimated
 value was typically 20 to 35% off, and with fewer than 6 sellers it was mostly too high.
+
+## Report a wrong estimate
+
+The value is experimental and should not be fully trusted. When it looks wrong, or the wrong modifiers are selected, click
+**Open an issue** on the **Estimated value** or the **Appraiser Overlay** settings page. It opens a
+[form on GitHub](https://github.com/davidcristian/Kalandra/issues/new?template=wrong-estimate.yml) that asks for the item text, the
+estimate that Kalandra showed and the one you expected.
 
 ## Limits
 

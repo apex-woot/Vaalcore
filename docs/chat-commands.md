@@ -15,7 +15,7 @@ Open the Settings window and go to `Chat`. Each command has these fields:
 - **`Remove`** deletes the command.
 - **The hotkey field** shows `Not Set` until you press a key or key combination in it. `Backspace` clears it.
 
-`Add command` adds an empty command at the end of the list. Click `Save` to apply your changes. Hotkeys work only
+`Add command` adds an empty command at the end of the list. Click `Save` if it shows to apply your changes. Hotkeys work only
 while the game window is active, and they follow the other rules in [Settings](/settings#hotkeys).
 
 ![The Chat page with six commands, each with its press Enter switch, Remove and a hotkey](/reference-images/ChatCommandsList.png)
@@ -49,12 +49,18 @@ its commands.
 Text that starts or ends with `@last` uses other keys, which the next section describes.
 
 On macOS, Kalandra presses `Cmd` in place of `Ctrl`. After a command, the clipboard holds the command text, also with
-`Restore clipboard` on in Settings, `General`. Kalandra cannot see when the game pastes. A game that stalls, for
+`Restore clipboard` on in Settings, `Hotkeys`. Kalandra cannot see when the game pastes. A game that stalls, for
 example while it loads an area, would paste text put back before then in place of the command, and the `Enter` of
 step 4 would send it to chat.
 
-Kalandra skips a chat command or a stash search that comes less than 120 ms after the previous one. This limits how
-fast it sends actions to the game, which disconnects a player who sends too many.
+On Linux, the chat box of the game opens a moment after the `Enter`, so Kalandra waits 150 ms before it types the
+rest. It then types only while the game has the focus: when you switch to another program or open the overlay during
+the wait, the chat box stays open and empty. After a command that starts with `/`, it stops after the `Enter` of
+step 4, since the keys that follow would meet the loading screen of a command such as `/hideout`.
+
+Kalandra skips a chat command or a stash search that comes less than 120 ms after the previous one, on Linux less than
+120 ms after the paste of the previous one. This limits how fast it sends actions to the game, which disconnects a
+player who sends too many.
 
 ## The @last placeholder
 

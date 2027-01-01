@@ -4,11 +4,11 @@ on:
   workflow_dispatch:
   push:
     paths:
-    # The package holds the page, which is built from renderer/ and ipc/, and on a Mac the code of boost/
+    # The package holds the page, which is built from app/renderer/ and app/ipc/, and on a Mac the code of boost/
     - 'host/**'
     - 'boost/**'
-    - 'renderer/**'
-    - 'ipc/**'
+    - 'app/renderer/**'
+    - 'app/ipc/**'
     - '.github/workflows/host.yml'
 
 permissions:

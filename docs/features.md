@@ -33,8 +33,8 @@ Details: [Price check](/price-check). For a private league, see [Private leagues
 
 ## Item info
 
-Shows a summary of the item under the cursor, such as weapon DPS, with buttons that open the item on the wiki, PoEDB or
-Craft of Exile, or search your stash for its base type. It has no default hotkey: set one in Settings, Hotkeys,
+Shows a summary of the item under the cursor, such as weapon DPS, with buttons that open the item on the wiki, PoEDB,
+Craft of Exile or FilterBlade, or search your stash for its base type. It has no default hotkey: set one in Settings, Hotkeys,
 **Map check / Item info**. Each button can also have its own hotkey in Settings, Item info.
 
 Details: [Item info](/item-info).
@@ -54,7 +54,7 @@ Details: [Map check](/map-check).
 
 ## Expedition prices
 
-Shows a price beside each reward of an Expedition Remnant when you press a hotkey. It works on Windows, and is off until you turn it on in Settings, Price overlay.
+Shows a price beside each reward of an Expedition Remnant when you press a hotkey. It works on Windows, and is off until you turn it on in Settings, Appraiser Overlay.
 
 Details: [Expedition prices](/expedition-prices).
 
@@ -63,9 +63,16 @@ Details: [Expedition prices](/expedition-prices).
 ## Ritual prices
 
 Prices the items in the Favours window of a Ritual, also those you cannot afford yet: press a hotkey and click an item.
-On Windows. It is off until you turn it on in Settings, Price overlay.
+It is off until you turn it on in Settings, Appraiser Overlay.
 
 Details: [Ritual prices](/ritual-prices).
+
+## Currency flip
+
+Works out whether you gain by buying an item with one currency on the Currency Exchange and selling it for another. Press a hotkey at the
+open exchange for the purchase, and again for the sale. It works on Windows while **Enable Appraiser Overlay** is on in Settings, Appraiser Overlay.
+
+Details: [Currency flip](/currency-flip).
 
 ## Stash search
 
@@ -81,9 +88,8 @@ Details: [Stash search](/stash-search).
 
 ## Stash prices
 
-Prices the items in one of your public stash tabs while you play. Open the tab and press a hotkey to see the prices over
-the items, with the cheap ones shown as trash. You can also click items one by one, in any tab. It is off until you turn it on
-in Settings, Stash prices.
+Prices the items of your stash that you click. Open a tab, press a hotkey and click **Pricing Mode** to see the prices over
+the items, with the cheap ones shown as trash. It can also [price a whole tab](/stash-prices#price-a-whole-tab) in the background. It is off until you turn on the Appraiser Overlay in Settings.
 
 Details: [Stash prices](/stash-prices).
 
@@ -144,10 +150,10 @@ Details: [Extra widgets](/extra-widgets).
 
 ## Item data
 
-Item Data Collection is an experimental feature that adds the Library widget, which collects crafting results. Start
+The Library widget collects crafting results. Start
 a session in the widget, and each press of its **Log item to csv** hotkey adds the item under the cursor to the
-session's CSV file. The feature is off until you turn on **Enable experimental features** and then
-**Item Data Collection** in Settings, General. A book icon in the main button bar then shows the widget. While the
+session's CSV file. The feature is off until you turn on
+**Enable the Library widget** in Settings, General. A book icon in the main button bar then shows the widget. While the
 feature is on and Kalandra reads `Client.txt`, Kalandra also writes the entries it reads from that log to
 `client-log.ndjson` in the same folder.
 
@@ -161,7 +167,8 @@ Details: [Settings](/settings#hotkeys).
 
 ## Settings
 
-Press `Shift + Space` and click the cog icon in the main button bar to open the Settings window. Right-click the
-Kalandra icon in the system tray for its menu, which also opens the config folder and quits Kalandra.
+Press `Shift + Space` and click the cog icon in the main button bar to open the Settings window. Without the game,
+right-click the Kalandra icon in the system tray and click **Settings**. The same menu opens the config folder and quits
+Kalandra.
 
 Details: [Settings](/settings) and [Command-line options](/cmd-flags).
