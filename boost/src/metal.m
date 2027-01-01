@@ -52,7 +52,7 @@ void boost_metal_start(boost_settings_t s) {
     compute_find_game();
     diag_install(cls, dev, s.layer_scaling);  // first: every other command-buffer hook wraps its counting
     pool_metalfx();
-    if (s.concurrent_compute) compute_install(cls);
-    passes_install(dev, cls, s.small_passes, s.merge_passes);  // its command-buffer hooks wrap compute's
-    if (s.trim_memory) pool_install(cls);  // last: it looks at where the game calls from
+    passes_install(dev, cls, s.small_passes, s.merge_passes);
+    if (s.concurrent_compute) compute_install(cls);  // after passes: it looks at where the game calls from
+    if (s.trim_memory) pool_install(cls);  // after passes, for the same reason
 }

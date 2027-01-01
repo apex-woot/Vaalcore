@@ -495,7 +495,7 @@ static bool p2c_set_bytes(BoostPassProxy *p, bool vertex, const void *src, NSUIn
 }
 - (void)encodeInto:(id<MTLTexture>)out args:(const P2CBind *)fb {
     if (!st->cenc) {
-        flush(st);  // compute_caller is NULL here: this encoder is ours, and compute.m leaves it serial
+        flush(st);  // the original, past the hook of compute.m: this encoder is ours, and stays serial
         @autoreleasepool {  // as in materialize
             st->cenc = ((id (*)(id, SEL))ORIG(o_comp))(target(cb), @selector(computeCommandEncoder));
             diag_own(st->cenc);
@@ -656,30 +656,21 @@ static id h_rend(id cb, SEL s, MTLRenderPassDescriptor *d) {
     } else st->merge_enc = nil;
     return e;
 }
-// Compute encoders: compute.m makes the game's own ones concurrent, recognised by who called; pass the game's address on.
+// Compute encoders. The hooks of compute.m wrap the first two and make the game's own ones concurrent.
 static id h_comp(id cb, SEL s) {
     IMP o = ORIG(o_comp);
     flush(state(cb));
-    compute_caller = __builtin_return_address(0);
-    id e = ((id (*)(id, SEL))o)(target(cb), s);
-    compute_caller = NULL;
-    return e;
+    return ((id (*)(id, SEL))o)(target(cb), s);
 }
 static id h_comp_t(id cb, SEL s, MTLDispatchType t) {
     IMP o = ORIG(o_comp_t);
     flush(state(cb));
-    compute_caller = __builtin_return_address(0);
-    id e = ((id (*)(id, SEL, MTLDispatchType))o)(target(cb), s, t);
-    compute_caller = NULL;
-    return e;
+    return ((id (*)(id, SEL, MTLDispatchType))o)(target(cb), s, t);
 }
 static id h_comp_d(id cb, SEL s, id d) {
     IMP o = ORIG(o_comp_d);
     flush(state(cb));
-    compute_caller = __builtin_return_address(0);
-    id e = ((id (*)(id, SEL, id))o)(target(cb), s, d);
-    compute_caller = NULL;
-    return e;
+    return ((id (*)(id, SEL, id))o)(target(cb), s, d);
 }
 static void *blit_made(BoostSplit *st, id e, id cb, void *caller) {
     if (!st) return leave_to_pool(e);

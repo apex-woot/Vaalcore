@@ -11,14 +11,12 @@
 #include "hooks.h"
 #include "log.h"
 
-__thread const void *compute_caller;
 static IMP o_compute, o_compute_type;  // autoreleased returns (not new…): no BOOST_RETAINED
 static const void *game_header;
 static uintptr_t game_text;  // its __TEXT, where the calls come from
 static unsigned long game_text_size;
 
 bool compute_from_game(const void *ret) {
-    if (compute_caller) ret = compute_caller;
     if ((uintptr_t)ret - game_text < game_text_size) return true;
     Dl_info di;  // slow (0.4 us): only for other callers
     return game_header && dladdr(ret, &di) && di.dli_fbase == game_header;
