@@ -66,15 +66,9 @@
         </button>
       </div>
     </div>
-    <pricing-choice v-if="readsClicksInGame" :config="config" />
+    <pricing-choice :config="config" />
     <div class="mb-4 italic text-gray-500">
-      {{
-        t(
-          readsClicksInGame
-            ? "price_overlay.alternative_note"
-            : "price_overlay.keep_still",
-        )
-      }}
+      {{ t("price_overlay.alternative_note") }}
     </div>
   </div>
 </template>
@@ -118,7 +112,7 @@ export default defineComponent({
       t,
       hasController: useControllerFields(),
       suggestedPrice,
-      // Vaalcore reads neither the screen nor clicks in the game, and its appraiser is off
+      // Vaalcore reads neither the screen nor clicks in the game
       readsClicksInGame: !isVaalcore(),
       // Without them it can still be turned off, for a config from before they were needed
       canSwitch: computed(

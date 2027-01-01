@@ -861,7 +861,7 @@
     "login_without_extension": "Turn this on, price check an item in the game, click Trade and sign in there. Then check again.",
     "overlays": "Prices over the game",
     "overlays_what": "Vaalcore can show prices on your stash, on Expedition rewards and on Ritual items when you press {key}.",
-    "overlays_what_clicks": "Vaalcore can show prices on the stash and Ritual items that you click after you press {key}.",
+    "overlays_what_clicks": "Vaalcore can show prices on the stash and Ritual items that you click after you press {key}. With the next step, {key} also shows the prices of a whole tab.",
     "overlays_log": "This also lets Vaalcore read the game's Client.txt, so that it knows when you enter your hideout. That file has your chat in it too.",
     "turn_on": "Turn on",
     "tab": "Price a whole stash tab",
@@ -869,7 +869,7 @@
     "tab_gems": "Start also lets Vaalcore price the gems in Expedition rewards by itself. Without it, each gem needs a click.",
     "tab_rules": "The tab has to be a public premium tab, and neither the tab nor its items can have a price.",
     "tab_needs_overlay": "Turn on the stash prices in the step above first.",
-    "tab_needs_account": "Enter your account name with its number in step 3, such as Name#1234.",
+    "tab_needs_account": "Enter your account name with its number in step {step}, such as Name#1234.",
     "tab_needs_name": "Enter the name of the tab.",
     "tab_start": "Start",
     "tab_started": "Vaalcore loads \"{tab}\" while the overlay runs. Open the tab in the game to see its prices."

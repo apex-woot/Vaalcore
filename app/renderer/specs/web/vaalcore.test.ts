@@ -15,6 +15,8 @@ import {
 import type { IpcEventPayload } from "@ipc/types";
 import { present } from "@specs/present";
 import { createServerSwitch } from "@/web/appraiser/server-switch";
+import { appraiserWidget } from "@/web/appraiser/settings";
+import SetupTab from "@/web/appraiser/SetupTab.vue";
 import { appraiserDefault } from "@/web/appraiser/widget";
 import { Host } from "@/web/background/IPC";
 import { AppConfig } from "@/web/Config";
@@ -67,6 +69,7 @@ describe("the page in Vaalcore", () => {
         Object.assign(stashPricesDefault(), { wmId: 3, enabled: true }),
         Object.assign(libraryDefaultWithModOptions(), { wmId: 4 }),
         widgetEntry(5, "menu", { alwaysShow: false }),
+        Object.assign(appraiserDefault(), { wmId: 6 }),
       ],
     });
   });
@@ -93,6 +96,30 @@ describe("the page in Vaalcore", () => {
     expect(appraiserDefault().enabled).toBe(true);
   });
 
+  it("shows the settings of the appraiser and the marks", async () => {
+    expect(await render(PriceOverlay)).toMatch(
+      /fa-check-square[^>]*>[^/]*<\/i>[^]{0,80}Use alternative Stash/,
+    );
+    expect(await render(StashPrices)).not.toContain("Stash tab name");
+
+    Object.assign(appraiserWidget(), { enabled: true, searchPace: 40 });
+    const html = await render(StashPrices);
+    expect(html).toContain("Stash tab name");
+    expect(html).toContain("Tab in a folder");
+    expect(html).toContain(">Highlight<");
+    // The most that counts here, and not the saved number
+    expect(html).toMatch(/per 5 minutes<\/label><input value="20"/);
+    expect(html).not.toContain("Adjust position");
+    expect(html).not.toContain("browser extension");
+  });
+
+  it("names the step of the account by its number here", async () => {
+    AppConfig().accountName = "";
+    expect(await render(SetupTab)).toContain("its number in step 2");
+    Reflect.deleteProperty(globalThis, "vaalcoreHost");
+    expect(await render(SetupTab)).toContain("its number in step 3");
+  });
+
   it("has no currency flip, and keeps its hotkey in the config", () => {
     AppConfig().screenReading.flipKey = "F7";
 
@@ -103,9 +130,9 @@ describe("the page in Vaalcore", () => {
   it("leaves the steps that it cannot do out of the guided setup", () => {
     const done = doneSteps(AppConfig(), NO_LINK);
 
-    expect(shownSteps()).toEqual(["login", "account", "overlays"]);
+    expect(shownSteps()).toEqual(["login", "account", "overlays", "tab"]);
     expect(nextStep(done)).toBe("login");
-    expect(nextStep({ ...done, overlays: true }, "account")).toBeNull();
+    expect(nextStep({ ...done, overlays: true }, "account")).toBe("tab");
   });
 
   it.each([
@@ -119,8 +146,8 @@ describe("the page in Vaalcore", () => {
     ["General", General, "Enable the Library widget"],
     ["General", General, "Fully hide overlay when it loses focus"],
     ["Price check", PriceCheck, "Initial clipboard check delay"],
-    ["Stash prices", StashPrices, ">Highlight<"],
     ["Guided setup, overlays", SetupOverlays, "Expedition"],
+    ["Guided setup, tab", SetupTab, "Expedition"],
   ])("hides on the page %s what it cannot do", async (_, page, text) => {
     expect(await render(page)).not.toContain(text);
     Reflect.deleteProperty(globalThis, "vaalcoreHost");

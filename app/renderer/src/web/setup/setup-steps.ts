@@ -13,11 +13,9 @@ export const STEPS = [
 ] as const;
 export type StepId = (typeof STEPS)[number];
 
-/** Returns the steps that the user sees. Vaalcore has no browser extension and no appraiser of a whole tab. */
+/** Returns the steps that the user sees. Vaalcore has no browser extension. */
 export function shownSteps(): StepId[] {
-  return STEPS.filter(
-    (step) => !isVaalcore() || (step !== "extension" && step !== "tab"),
-  );
+  return STEPS.filter((step) => step !== "extension" || !isVaalcore());
 }
 
 /** Returns which steps of the guided setup are done, also by a user who never opened it. */

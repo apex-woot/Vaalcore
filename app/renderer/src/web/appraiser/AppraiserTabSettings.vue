@@ -45,6 +45,7 @@ import { useI18nNs } from "@/web/i18n";
 import { canCapture } from "@/web/screen-reading/can-capture";
 import { configModelValue, configProp } from "@/web/settings/utils";
 import UiCheckbox from "@/web/ui/UiCheckbox.vue";
+import { isVaalcore } from "@/web/vaalcore";
 import {
   clampBudget,
   clampInterval,
@@ -67,7 +68,8 @@ export default defineComponent({
       clamp: (value: number) => number,
     ) =>
       computed({
-        get: () => widget()[key],
+        // A saved number can be above the most that counts
+        get: () => clamp(widget()[key]),
         set: (value: number) => {
           widget()[key] = clamp(value);
         },
@@ -85,7 +87,8 @@ export default defineComponent({
         { label: ":max_items", model: limited("maxItems", clampMaxItems) },
         {
           label: ":pace",
-          note: ":pace_note",
+          // About the browser extension, which Vaalcore does not have
+          note: isVaalcore() ? undefined : ":pace_note",
           model: limited("searchPace", clampPace),
         },
         { label: ":budget", model: limited("searchBudget", clampBudget) },

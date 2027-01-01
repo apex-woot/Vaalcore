@@ -1,14 +1,16 @@
 <template>
   <div>
     <div class="mb-2">{{ t(":tab_what") }}</div>
-    <div class="mb-2">{{ t(":tab_gems") }}</div>
+    <div v-if="!isVaalcore()" class="mb-2">{{ t(":tab_gems") }}</div>
     <div class="mb-1">{{ t("appraiser.tab_name") }}</div>
     <input
       v-model.trim="tabName"
       class="mb-2 block w-full rounded bg-gray-900 px-1 font-poe"
     />
     <div class="mb-2 text-gray-500">{{ t(":tab_rules") }}</div>
-    <div v-if="missing" class="mb-2 text-orange-400">{{ t(missing) }}</div>
+    <div v-if="missing" class="mb-2 text-orange-400">
+      {{ t(missing, { step: accountStep }) }}
+    </div>
     <div v-else-if="isStarted" class="mb-2 text-green-500">
       {{ t(":tab_started", { tab: tabName }) }}
     </div>
@@ -23,6 +25,8 @@ import { computed, defineComponent } from "vue";
 import { useI18nNs } from "@/web/i18n";
 import { overlayPrices } from "@/web/screen-reading/price-overlay";
 import { configModelValue, configProp } from "@/web/settings/utils";
+import { shownSteps } from "@/web/setup/setup-steps";
+import { isVaalcore } from "@/web/vaalcore";
 import { appraiserWidget } from "./settings";
 import { isTabStarted, startTab } from "./setup";
 import { checkSwitchOnMount, isAvailable } from "./use-stash-reader";
@@ -40,6 +44,8 @@ export default defineComponent({
 
     return {
       t,
+      isVaalcore,
+      accountStep: shownSteps().indexOf("account") + 1,
       tabName,
       isStarted: computed(() => isTabStarted(props.config)),
       /** What the tab still needs, or null. */
