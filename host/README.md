@@ -87,16 +87,14 @@ them installed and signed in. The app looks for it in the folders of `PATH` and 
 
 ## What it does not have
 
-- What needs a picture of the game on Windows: Expedition prices, the check of a currency flip, and the price of a whole
-  stash tab at once. Stash and Ritual prices work with a click on each item.
+- What needs a picture of the game on Windows: Expedition prices and the check of a currency flip. Stash and Ritual
+  prices work with a click on each item, and the appraiser can price one stash tab without clicks.
 - Kalandra's account, shared price checks and browser extension. The page hides their settings, and the app sends
   nothing to Kalandra's website but the request for the price file of a league.
-- The appraiser, which prices items without a click. Kalandra can turn it off for everybody through a file on its
-  server, and Vaalcore does not ask for that file ([ADR-0018](../docs/dev/adr/ADR-0018-appraiser-can-be-removed.md)).
+- The file with which Kalandra can turn the appraiser off for everybody. Vaalcore does not ask for it, so only the user
+  turns the appraiser on or off ([ADR-0018](../docs/dev/adr/ADR-0018-appraiser-can-be-removed.md)).
 - Updates by itself, the Library widget, which records items, and the log of all key presses. The page hides their
   settings and keeps what is saved.
-- The switches for valuable and trash items on the page "Stash prices". An item that you click always shows its price or
-  the mark for trash.
 - The delay before the first look at the clipboard, on a Mac and on Windows. The system tells the app when the game has
   copied an item.
 - The status of a page that fails in the built-in browser. The site's own error page shows instead.

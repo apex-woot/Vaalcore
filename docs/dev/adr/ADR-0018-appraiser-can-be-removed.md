@@ -28,10 +28,15 @@ Grinding Gear Games can block them alone.
 2026-12-22. It spreads its item searches evenly, at most 40 in 5 minutes by default together with those of the user, and leaves 10 of what the site allows. It waits while the price check is open or a request waits in the limiters. Reason: the
 searches of the user come first.
 
+**5. Vaalcore does not ask the server.** The program in `host/` sends nothing to Kalandra's server but the request for a price file, so `isAllowed()` is always true there,
+and `host/` refuses a request for the file. In exchange the appraiser is off in a new config, and its limits are those that Vaalcore had before: one item search in 15 seconds, and 10 fetches for a check of the
+tab. Its requests have the User-Agent of all others. Reason: its users had this pricing before the switch, and turned it on themselves.
+
 ## Consequences
 
 - The feature does not work until the server has the file.
 - A person who used the searches in the background before keeps the choice and the settings, through the `< 75` step.
+- Nobody can stop it in an installed Vaalcore but its user. A block by the trade site is an error there as elsewhere.
 - The switch stops only versions that have it. The versions before the click pricing search in the background without one.
 - The code is open, so a changed copy can leave the switch out.
 

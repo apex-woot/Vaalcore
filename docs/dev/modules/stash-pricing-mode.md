@@ -99,7 +99,8 @@ On Linux and macOS (`canCapture()` is false) nothing tells where the items are, 
   spot, and `SpotPrices.vue` draws its price there.
 - A click that copies nothing leaves nothing. A cursor that moved more than a quarter of a cell during the copy gives a warning sign.
 - A click at the same spot, or one that copies the same text no further away than the item is large, replaces the earlier spot and searches the item again.
-- Each start of the mode calls `showWithoutPicture()` again, which forgets the spots, since the player can have changed the tab.
+- Each start of the mode calls `showWithoutPicture()` again, which forgets the spots, since the player can have changed the tab. In Vaalcore
+  the items of the [appraiser's tab](appraiser.md#in-vaalcore) stay, with a box each.
 
 ## What else shows
 

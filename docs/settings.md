@@ -153,7 +153,7 @@ since the Appraiser Overlay needs it too.
 | **Currency flip** | `F7` | Reads the open Currency Exchange for a [currency flip](/currency-flip) while **Enable Appraiser Overlay** is on. |
 | **Enable Appraiser Overlay** | Off | Turns on the prices over the game. The first time, it turns on the stash, Expedition and Ritual prices, and you can turn off each of them on its own page. It needs **Allow reading of Client.txt file** and the estimated value. While it is off, their switches do nothing. |
 | **Show button above the XP bar** | On, **Left** | Does the same as the hotkey with a click. **Left** and **Right** choose the side of the Ritual tribute it is on. |
-| **Use alternative Stash / Expedition price checking** | Off | Prices only the items and gems you click. While it is off, [a whole tab](/stash-prices#price-a-whole-tab) and [every gem](/expedition-prices#search-every-gem-at-once) get their prices without a click. It is checked and gray while Kalandra's server does not allow that. |
+| **Use alternative Stash / Expedition price checking** | Off | Prices only the items and gems you click. While it is off, [a whole tab](/stash-prices#price-a-whole-tab) and [every gem](/expedition-prices#search-every-gem-at-once) get their prices without a click. It is checked and gray while Kalandra's server does not allow that. In Vaalcore it is checked by default and never gray. |
 
 - **Stash prices** has the settings of the [stash prices](/stash-prices#settings).
 - **Expedition prices**, which Vaalcore does not have, turns the [Expedition prices](/expedition-prices) on or off, and sets whether

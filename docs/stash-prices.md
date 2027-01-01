@@ -44,6 +44,15 @@ runs, and also prices the [Expedition gems](/expedition-prices#search-every-gem-
 Items without a price yet, and the items of your other tabs, still get one with a click. On Linux and macOS the prices show over any open tab,
 so press `F6` only in that one.
 
+In Vaalcore the appraiser is off at first, and the checkbox is never gray. Uncheck it, or click **Start** in the last step of the **Guided setup**. An update from a version
+without the checkbox leaves it on when your stash prices were on. Then `F6` does one of two things:
+
+- **In your hideout or a town, once your tab is loaded**, it shows the prices over the open tab, and the game keeps the mouse. To price another item with a click, press the overlay key
+  and click **Pricing Mode** under the tab. The prices of the tab stay. Click **Exit Pricing** to go back to the game.
+- **Else**, as for a [Ritual](/ritual-prices) in a map, it starts the pricing mode at once.
+
+Press `F6` again to hide the prices. Vaalcore sends at most one search for an item in 15 seconds, also with a sign-in.
+
 Click the tags icon in the main button bar to see the status, the searches used and the most valuable items. **Refresh** reads the tab at once, and **Load all** reads all your
 unpriced items when you have more than 50.
 
@@ -69,7 +78,7 @@ These settings are on the **Stash prices** page while the checkbox is off:
 | **Stash tab name** | `kalandra` | The tab to price. |
 | **Refresh at most every (minutes)** | 10 | The least time between two refreshes when you enter a hideout. The lowest is 5. When Kalandra finds no [`Client.txt`](/settings#general), the tab refreshes at the start, after you press `F6` in it and with **Refresh**. |
 | **Max items to price** | 144 | The newest items in the tab. A regular tab has 144 slots and a quad tab 576. 0 means no limit. |
-| **Max trade searches per 5 minutes** | 40 | The appraiser spreads its searches evenly and counts your own price checks too. It always leaves you 10 of those that the trade site allows, which are 60 with [Kalandra's browser extension or a sign-in in the built-in browser](/price-check#settings) and half of that without. |
+| **Max trade searches per 5 minutes** | 40, in Vaalcore 20 | The appraiser spreads its searches evenly and counts your own price checks too. It always leaves you 10 of those that the trade site allows, which are 60 with [Kalandra's browser extension or a sign-in in the built-in browser](/price-check#settings) and half of that without. In Vaalcore 20 is also the highest. |
 | **Max trade searches per 6 hours** | 400 | The appraiser stops at this number, which includes your own price checks. The Expedition gems count too. The trade site allows 600. |
 | **Quad tab**, **Tab in a folder**, **Controller layout** | Off | Only on Linux and macOS: what your tab is like. |
 
@@ -101,7 +110,7 @@ These are on the **Stash prices** page. The hotkey is on the [Appraiser Overlay]
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| **Highlight** | Valuable and Trash | Which items to highlight after Pricing Mode. Vaalcore does not have it. |
+| **Highlight** | Valuable and Trash | Which items to highlight after Pricing Mode. |
 | **Trash is worth less than** | 1 Chaos Orb | Compared with the whole stack. |
 | **Remind me of the hotkey in my hideout** | Off | Shows the hotkey for 5 seconds when you enter a hideout. |
 | **Adjust position** | 0 | Moves the prices when they are not over the items. Only on Windows. |

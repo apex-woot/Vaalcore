@@ -17,6 +17,7 @@ searches without a sign-in.
 | `site-sign-in.ts` | `useSiteSignIn()`: `check(leagueId)` keeps what a check found, `link()` returns the sign-in that the steps use, and `forget()` ends the found one after main deleted it |
 
 Step 3 is `price-check/LeagueAndAccount.vue`, which the Price check page shows too. Step 5 is `appraiser/SetupTab.vue`.
+Vaalcore has no extension, so its page leaves out step 1 and counts from the sign-in.
 
 ## Invariants
 

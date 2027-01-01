@@ -3,7 +3,7 @@
 **Purpose.** The appraiser searches prices in the background, without a click on each item: those of every item of one public premium stash tab of the
 user's account, and those of every gem of an Expedition panel that the hotkey read. The [marks over the stash](renderer-stash-prices.md) take the
 prices of the tab while it is open. The checkbox **Use alternative Stash / Expedition price checking** turns it off. It is on by default, and only runs while the Appraiser Overlay is on and the
-server allows it ([ADR-0018](../adr/ADR-0018-appraiser-can-be-removed.md)).
+server allows it ([ADR-0018](../adr/ADR-0018-appraiser-can-be-removed.md)). See [what differs in Vaalcore](#in-vaalcore).
 
 ## Public contract
 
@@ -74,6 +74,15 @@ server allows it ([ADR-0018](../adr/ADR-0018-appraiser-can-be-removed.md)).
 - **Without a picture** (Linux, macOS) the hotkey shows the prices over any open tab, at the place from the settings. The pricing mode hides them.
 - The panel says whether the user or the server turned it off. After an error the reader waits for the interval, or for a browser when the site asked for a sign-in and none was connected. A `403` of the
   trade site, which can mean that it blocks the appraiser, is such an error.
+
+## In Vaalcore
+
+- `isAllowed()` is always true, and nothing asks for the file. `appraiserDefault()` has `enabled` false.
+- `addAppraiser()` in `stash-prices/saved-settings.ts` turns it on for a saved config whose stash prices were on, since Vaalcore then priced the tab, whatever `alternativePricing` says. The `< 77` step finds
+  no settings of a tab in the stash prices, so it adds a widget that is off. A config from version 77 on keeps its choice. Kalandra uses the same file, where the default is on.
+- `clampPace()` allows at most 20 searches in 5 minutes (`VAALCORE_SEARCH_PACE`), which is one in 15 seconds. A saved 40 counts and shows as 20. Each check reads at most 50 older listings again, so it sends at most 10 fetches.
+- The hotkey shows the tab when the reader has listings of it, and the game keeps the input. Without listings, or for a Ritual, it starts the pricing mode, since Vaalcore gets no click on the button while the
+  game is active. From the tab, the user opens the overlay with its key and clicks the button. `use-pricing-mode.ts` then keeps the items of the tab and forgets the clicks.
 
 ## Try it without the server's file
 
