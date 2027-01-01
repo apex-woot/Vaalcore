@@ -150,7 +150,7 @@ impl App {
             tracker: None,
             config: None,
             takes_keys: false,
-            client_log: LogFollower::default(),
+            client_log: LogFollower::new(files::client_log),
             is_log_missing: false,
             history: VecDeque::new(),
             has_attached: false,
@@ -469,8 +469,7 @@ impl App {
         self.overlay.stays_visible = new.always_show_overlay;
         self.overlay.views.set_overlay_key(&new.overlay_key);
         self.menu.set_overlay_key(&new.overlay_key);
-        let log = given(&new.client_log).map(PathBuf::from).or_else(files::client_log);
-        self.client_log.follow(log.filter(|_| new.read_client_log));
+        self.client_log.follow(new.read_client_log, given(&new.client_log).map(PathBuf::from));
 
         if let Err(error) = autostart::set(new.start_with_game) {
             self.log(&format!("error [App] Cannot change the start with the game: {error}"));

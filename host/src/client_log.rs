@@ -92,23 +92,38 @@ impl ClientLog {
     }
 }
 
-/// Reads the log at a path, which can be missing until the game starts for the first time.
-#[derive(Default)]
+/// Reads the log of the user's path or the one that the game wrote last, which can be missing until the game starts for
+/// the first time.
 pub struct LogFollower {
+    find: Box<dyn Fn() -> Option<PathBuf>>,
+    is_on: bool,
+    /// The path that the user gave.
+    given: Option<PathBuf>,
     path: Option<PathBuf>,
     log: Option<ClientLog>,
 }
 
 impl LogFollower {
-    pub fn follow(&mut self, path: Option<PathBuf>) {
+    /// `find` looks for the log of a user who gave no path.
+    pub fn new(find: impl Fn() -> Option<PathBuf> + 'static) -> Self {
+        LogFollower { find: Box::new(find), is_on: false, given: None, path: None, log: None }
+    }
+
+    pub fn follow(&mut self, is_on: bool, given: Option<PathBuf>) {
+        (self.is_on, self.given) = (is_on, given);
+        let path = self.look();
         if path != self.path {
-            *self = LogFollower { path, log: None };
+            (self.path, self.log) = (path, None);
         }
+    }
+
+    fn look(&self) -> Option<PathBuf> {
+        if self.is_on { self.given.clone().or_else(&self.find) } else { None }
     }
 
     /// Whether the log cannot be read, as before the game starts for the first time.
     pub fn is_missing(&self) -> bool {
-        self.path.as_ref().is_some_and(|path| self.log.is_none() && !path.exists())
+        self.is_on && self.log.is_none()
     }
 
     /// Returns the line of the area after opening the log, and the lines since the last call.
@@ -122,6 +137,7 @@ impl LogFollower {
                 }
             };
         }
+        self.path = self.look();
         let opened = self.path.clone().and_then(|path| ClientLog::open(path).ok());
         let (log, area) = opened.map_or((None, None), |(log, area)| (Some(log), area));
         self.log = log;
@@ -150,6 +166,29 @@ mod tests {
         let area = r#"2026/12/27 09:44:57 1 8e [DEBUG Client 1] Generating level 65 area "HideoutShoreline" with seed 1"#;
         assert_eq!(last_area(&format!("x\n{area}\r\nchat\n")), Some(area));
         assert_eq!(last_area(&format!("{area}\n1 [INFO Client 1] [STARTUP] Game Start\n")), None);
+    }
+
+    #[test]
+    fn finds_a_log_that_the_game_writes_later() {
+        let path = temporary_folder().join("Client.txt");
+        let found = path.clone();
+        let mut follower = LogFollower::new(move || found.exists().then(|| found.clone()));
+        follower.read();
+        assert!(!follower.is_missing(), "nobody asked for the log");
+        follower.follow(true, None);
+        follower.read();
+        assert!(follower.is_missing());
+        std::fs::write(&path, "old\n").unwrap();
+        follower.read();
+        assert!(!follower.is_missing());
+        let mut file = File::options().append(true).open(&path).unwrap();
+        file.write_all(b"new\n").unwrap();
+        assert_eq!(follower.read().1, ["new"]);
+        follower.follow(true, Some(path.with_file_name("none.txt")));
+        follower.read();
+        assert!(follower.is_missing());
+        follower.follow(false, None);
+        assert!(!follower.is_missing());
     }
 
     #[test]
