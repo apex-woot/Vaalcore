@@ -7,6 +7,7 @@ import {
   recognize,
   shortRows,
 } from "@specs/web/expedition-prices/captures";
+import { placed } from "@specs/web/appraiser/placed";
 import { fakeFrame } from "@specs/web/stash-prices/fake-capture";
 import {
   NORMAL_TAB,
@@ -429,6 +430,72 @@ describe("the hotkey that reads the game window", () => {
       name: "OVERLAY->MAIN::focus-overlay",
       payload: undefined,
     });
+  });
+
+  /** Gives the appraiser the items of the user's tab: one with a price, and one that it could not price. */
+  async function loadTab() {
+    const { useStashReader } = await import("@/web/appraiser/use-stash-reader");
+    const { useStashPricer } = await import("@/web/appraiser/use-stash-pricer");
+    useStashReader().state.listings = [
+      placed({ x: 0, y: 0, w: 1, h: 1 }),
+      placed({ x: 3, y: 2, w: 2, h: 4 }),
+    ];
+    await nextTick();
+    const price = { value: 3, low: 3, high: 3, reliability: null };
+    useStashPricer().state.prices = new Map([
+      ["listing-0-0", { status: "priced", ...price, source: "price-file" }],
+      ["listing-3-2", { status: "too-few" }],
+    ]);
+  }
+
+  it("shows the prices of the user's tab in Vaalcore and leaves the game its input, and keeps them in the pricing mode", async () => {
+    vi.stubGlobal("vaalcoreHost", {});
+    const { marks } = await start({
+      userAgent: "Macintosh",
+      config: { ritualPrices: true },
+    });
+    const { useStashHighlights } = await import(
+      "@/web/stash-prices/use-stash-highlights"
+    );
+    const { usePricingMode } = await import(
+      "@/web/stash-prices/use-pricing-mode"
+    );
+    const { view } = useStashHighlights();
+    const mode = usePricingMode();
+    const focused = () =>
+      sent.filter(({ name }) => name === "OVERLAY->MAIN::focus-overlay").length;
+    await loadTab();
+    await enter("HideoutShrine");
+
+    await press(NOTHING);
+    expect([mode.isOn.value, focused()]).toEqual([false, 0]);
+    expect(view.value.marks.map(({ id, price }) => [id, price?.value])).toEqual(
+      [
+        ["item-0-0", 3],
+        ["item-3-2", undefined],
+      ],
+    );
+
+    // The button under the tab, which gets its click once the overlay key opened the overlay
+    mode.press("pricing-mode");
+    expect([mode.isOn.value, focused()]).toEqual([true, 1]);
+    expect(view.value.boxes.map(({ id, price }) => [id, price?.value])).toEqual(
+      [
+        ["item-0-0", 3],
+        ["item-3-2", undefined],
+      ],
+    );
+    mode.press("pricing-mode");
+    expect(view.value.marks).toHaveLength(2);
+
+    await press(NOTHING);
+    expect(marks.open).toBe(false);
+
+    // A Ritual is in a map, where the key starts the pricing mode at once
+    await enter("MapWharf");
+    await press(NOTHING);
+    expect([marks.ritual, mode.isOn.value, focused()]).toEqual([true, true, 2]);
+    expect(view.value.boxes).toEqual([]);
   });
 
   it.each([

@@ -4,6 +4,7 @@ import type { CursorArea } from "@ipc/screen-reading";
 import { Host } from "@/web/background/IPC";
 import { usePoeninja } from "@/web/background/Prices";
 import { canCapture } from "@/web/screen-reading/can-capture";
+import { isVaalcore } from "@/web/vaalcore";
 import { cursorElement } from "@/web/controller/cursor";
 import {
   endCopy,
@@ -85,7 +86,10 @@ export const usePricingMode = createGlobalState(() => {
       } else if (detector.state.open) {
         // The player can have changed the tab, as before a new picture
         if (!canCapture()) {
-          detector.showWithoutPicture(detector.state.ritual);
+          const { ritual, items, quad, folder, controller } = detector.state;
+          const tab = { layout: { quad, folder, controller }, items };
+          // In Vaalcore the prices of the user's tab stay, and a click adds those of other items
+          detector.showWithoutPicture(ritual, isVaalcore() ? tab : undefined);
         }
         isOn.value = true;
         Host.sendEvent({

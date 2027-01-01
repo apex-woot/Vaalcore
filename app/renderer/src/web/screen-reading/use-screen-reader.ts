@@ -106,12 +106,10 @@ export const useScreenReader = createGlobalState(() => {
     const { wantsRewards, wantsRitual, wantsStash } = wanted();
     if (!wantsRewards && !wantsRitual && !wantsStash) return null;
     if (!canCapture()) {
-      detector.showWithoutPicture(
-        !wantsStash,
-        wantsStash ? appraiser.tabWithoutPicture() : undefined,
-      );
-      // Vaalcore gets no click while the game is active, so nothing else could start the mode
-      if (isVaalcore()) pricingMode.press(MODE_BUTTON);
+      const tab = wantsStash ? appraiser.tabWithoutPicture() : undefined;
+      detector.showWithoutPicture(!wantsStash, tab);
+      // Vaalcore gets no click while the game is active. The prices of the tab need none, and nothing else has any yet
+      if (isVaalcore() && !tab) pricingMode.press(MODE_BUTTON);
       return null;
     }
     const hadRewards = expedition.rows.value.length > 0;
