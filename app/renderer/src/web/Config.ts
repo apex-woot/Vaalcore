@@ -73,7 +73,7 @@ import {
 const _config = shallowRef<Config | null>(null);
 let _lastSavedConfig: Config | null = null;
 // main sends each saved config back to every page, also to the one that saved it
-const _ownSaves = new Set<string>();
+let _ownSaves: string[] = [];
 
 export function AppConfig(): Config;
 export function AppConfig<T extends widget.Widget>(type: string): T | undefined;
@@ -87,6 +87,13 @@ export function updateConfig(updates: Config) {
   const config: Config = deepReactive(withUsableValues(updates));
   _config.value = config;
   document.documentElement.style.fontSize = `${config.fontSize}px`;
+}
+
+/** Returns whether an answer of the host is for a save of this page, and forgets one such save: two can have the same text. */
+function endOwnSave(contents: string): boolean {
+  const index = _ownSaves.indexOf(contents);
+  _ownSaves = _ownSaves.filter((_, at) => at !== index);
+  return index !== -1;
 }
 
 export function saveConfig(config = _config.value) {
@@ -103,7 +110,7 @@ export function saveConfig(config = _config.value) {
   if (!isDeepEqual(rawConfig, _lastSavedConfig)) {
     _lastSavedConfig = JSON.parse(JSON.stringify(rawConfig));
     const contents = JSON.stringify(rawConfig);
-    _ownSaves.add(contents);
+    _ownSaves.push(contents);
     sendConfig(contents);
   }
 }
@@ -117,13 +124,13 @@ export function pushHostConfig() {
 
 export async function initConfig() {
   Host.onEvent("MAIN->CLIENT::config-not-saved", ({ contents, message }) => {
-    _ownSaves.delete(contents);
+    endOwnSave(contents);
     _lastSavedConfig = null; // The next save sends the settings again, also without a change
     saveProblem.value = message;
   });
   Host.onEvent("MAIN->CLIENT::config-changed", (e) => {
     saveProblem.value = null;
-    if (_ownSaves.delete(e.contents) || !takesConfig(e)) return;
+    if (endOwnSave(e.contents) || !takesConfig(e)) return;
     _lastSavedConfig = JSON.parse(e.contents);
     updateConfig(JSON.parse(e.contents));
   });

@@ -132,6 +132,19 @@ describe("a page that read config.json", () => {
     expect(Host.sendEvent).not.toHaveBeenCalled();
   });
 
+  it("keeps a newer change when two saves with the same settings are answered late", () => {
+    const sent = ["A#1", "B#1", "A#1"].map((name) => {
+      saveWith(name);
+      const [event] = present(vi.mocked(Host.sendEvent).mock.calls.at(-1));
+      return event.payload as Changed;
+    });
+    page.AppConfig().accountName = "C#1";
+
+    for (const answer of sent) receive(answer);
+
+    expect(page.AppConfig().accountName).toBe("C#1");
+  });
+
   it("takes the settings of another page that read it", () => {
     receive({ contents: configOf("User#3") });
     expect(page.AppConfig().accountName).toBe("User#3");
