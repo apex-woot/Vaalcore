@@ -4,6 +4,7 @@
 #pragma once
 #include <stdatomic.h>
 #include <stdbool.h>
+#include "builds.h"
 #include "settings.h"
 #import <Metal/Metal.h>
 
@@ -42,6 +43,9 @@ static inline void diag_own(id made) {
     diag_made(made, MADE_OWN, __builtin_return_address(0));
     diag_used(made);
 }
+
+// The row of the game's build (builds.c), or NULL: for naming the callers in the log. Set once the executable is hashed.
+extern const boost_build_t *_Atomic diag_build;
 
 // Call on the main queue after launch, enabled or not: logs the Mac, GPU, displays, game version and settings, and
 // boost's switches, and starts watching for changes. With on (boost enabled), also logs a health line every 5 minutes

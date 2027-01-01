@@ -31,6 +31,11 @@ void boost_log(const char *fmt, ...) {
 }
 
 static const size_t MB = 1 << 20;
+static const boost_build_t *const row = [] {  // the first with the pool's addresses
+    const boost_build_t *b = boost_builds;
+    while (b->sha256 && !b->pool.renderer) b++;
+    return b;
+}();
 static std::atomic<long> live;  // buffers that exist
 struct buffer_t { std::atomic<int> refs{1}; std::atomic<bool> in_use{false}, dead{false}; };
 static std::atomic<bool> of_metal;  // the buffers are Metal's
@@ -46,7 +51,7 @@ static page_t make(size_t length, size_t options) {
     live++;
     return wrap(new buffer_t, length, options);
 }
-static void *ask(size_t length, size_t options = 0) { return pool_take(length, options, game + PAGE_MADE_AT); }
+static void *ask(size_t length, size_t options = 0) { return pool_take(length, options, game + row->pool.page_made); }
 template <class T> static uintptr_t *words(T &v) { return (uintptr_t *)(void *)&v; }
 // The renderer, its pool and arenas.
 struct game_t {
@@ -61,7 +66,7 @@ struct game_t {
         page_t one = make(1, 0);
         page_vtable = *(uintptr_t *)words(one.buffer)[1];
         r->pool = &pool, r->arenas[0] = &arena;
-        renderer = &global, on = true;
+        build = row, renderer = &global, on = true;
         lines = 0, line[0] = 0, given = 0;
     }
     ~game_t() {
@@ -127,7 +132,7 @@ static void only_a_whole_page_is_given() {
     CHECK(n_held == 3 && g.at->free.empty());
     CHECK(!ask(16 * MB - 1) && !ask(16 * MB + 1) && !ask(200 << 10) && !ask(32 * MB) && !ask(0));
     CHECK(!ask(16 * MB, 32) && !ask(16 * MB, 1));
-    CHECK(!pool_take(16 * MB, 0, game + 0x3630e50) && !pool_take(16 * MB, 0, NULL));  // the textures the CPU reads may count on zeros
+    CHECK(!pool_take(16 * MB, 0, game + row->pool.cpu_texture_made) && !pool_take(16 * MB, 0, NULL));  // the textures the CPU reads may count on zeros
     CHECK(n_held == 3 && live == 3);
     page_t small = g.take(200 << 10);
     CHECK(small.length == 200 << 10 && n_held == 3 && live == 4);  // a mesh gets its own small buffer, and no page
@@ -436,35 +441,35 @@ static void waits_for_the_pool() {
 }
 static void other_build_stays_off() {
     game_t g;
-    on = false;
+    build = NULL, on = false;
     g.add(20);
-    char path[64];
-    snprintf(path, sizeof path, "/tmp/test_pool.%d", getpid());
-    FILE *f = fopen(path, "wb");
-    fputs("abc", f);
-    fclose(f);
-    pool_start(path);
+    static const boost_build_t other = {"ba7816bf8f01", "42", true, {}, {}};  // a row without the pool's addresses
+    pool_start(&other, "42");
+    CHECK(!on && lines == 1 && !strcmp(line, "boost: memory trim off: it isn't made for game build 42"));
+    lines = 0;
+    pool_start(NULL, "ba7816bf8f01");  // no row
     CHECK(!on && lines == 1 && !strcmp(line, "boost: memory trim off: it isn't made for game build ba7816bf8f01"));
     g.window(), g.window();
     CHECK(g.at->free.size() == 20 && lines == 1 && !n_held && !ask(16 * MB));
     static unsigned long long counted = 123456789;  // the game's own count
     char *const real = game;
-    game = (char *)&counted - ALLOCATED_AT;
+    game = (char *)&counted - row->pool.allocated;
     unsigned long long bytes = 7;
     CHECK(!pool_allocated(&bytes) && bytes == 7);
-    pool_builds[0].sha256 = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";  // of "abc"
     lines = 0;
-    pool_start(path);
+    pool_start(row, "");
+    CHECK((char *)renderer == game + row->pool.renderer && page_vtable == (uintptr_t)game + row->pool.page_vtable);
     CHECK(on && lines == 1 && !strcmp(line, "boost: memory trim on"));
     CHECK(pool_allocated(&bytes) && bytes == 123456789);
     game = real;
     for (int i = 0; i < 400 && lines < 2; i++) usleep(5000);
     CHECK(lines == 2 && strstr(line, "no frame of the game matched in the first minute"));
     lines = 0, matched = true;
-    pool_start(path);
+    game = (char *)&counted - row->pool.allocated;
+    pool_start(row, "");
+    game = real;
     usleep(MATCH_NS / 500);
     CHECK(lines == 1);
-    unlink(path);
     printf("  ok   other_build_stays_off\n");
 }
 // Calls h_commit as the game does, and names the place it returns to.
@@ -478,7 +483,9 @@ static void runs_in_the_games_commits_only() {
     char *const real = game;
     o_commit = (IMP)real_commit;
     commits = 0;
-    const uintptr_t at[] = {0x3633c0c, 0x35f5074, 0x35f50ec, 0x35f58f8, 0x35f5cd4, 0x35f5dc8, 0x35f5e04, 0x35f58f4, 0x36298f8, 0};  // the last three are other places
+    uintptr_t at[BOOST_COMMITS + 3] = {};  // the last three are other places
+    std::copy(row->pool.commits, row->pool.commits + BOOST_COMMITS, at);
+    at[BOOST_COMMITS] = at[3] - 4, at[BOOST_COMMITS + 1] = 0x36298f8;
     for (int i = 0; i < 10; i++) {
         game_t g;
         game = commit_returns - at[i];
@@ -493,6 +500,9 @@ static void runs_in_the_games_commits_only() {
         game = commit_returns - at[0];
         commit_from(nil, NULL, (IMP)h_commit);
         CHECK(!lines && commits == 11);
+        on = true, build = NULL, matched = false;  // the game's build isn't known yet, or has no addresses
+        commit_from(nil, NULL, (IMP)h_commit);
+        CHECK(!lines && !matched && commits == 12);
     }
     game = real;
     printf("  ok   runs_in_the_games_commits_only\n");
@@ -620,8 +630,8 @@ int main(int argc, char **argv) {
     if (argc > 1) {  // for nothing_released_at_exit: whether pool_start's handler runs, before those from before it
         game_t g;
         atexit([] { _exit(leaving ? 0 : 1); });
-        pool_builds[0].sha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";  // of nothing
-        pool_start("/dev/null");
+        game = (char *)g.at;
+        pool_start(row, "");
         exit(2);
     }
     pages_leave_the_list();

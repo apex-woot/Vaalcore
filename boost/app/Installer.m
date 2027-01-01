@@ -82,7 +82,8 @@ static BOOL gameRunning(void) {
     NSString *key = a ? [NSString stringWithFormat:@"%@|%llu|%f", exe, a.fileSize, a.fileModificationDate.timeIntervalSinceReferenceDate] : nil;
     if (!key || ![key isEqual:lastKey]) {
         char l[32];
-        lastTested = boost_build_known(exe.fileSystemRepresentation, l);
+        const boost_build_t *b = boost_build_find(boost_builds, exe.fileSystemRepresentation, l);
+        lastTested = b && b->tested;
         lastLabel = @(l);
         lastKey = key;
     }

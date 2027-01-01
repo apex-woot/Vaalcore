@@ -26,6 +26,7 @@ _Atomic unsigned long diag_small_passes, diag_merged_passes, diag_concurrent_enc
     diag_splits, diag_most_passes;
 _Atomic long diag_states, diag_cbs_open, diag_proxies;
 _Atomic unsigned diag_sampling;
+const boost_build_t *_Atomic diag_build;
 
 #ifdef BOOST_DEV
 #define HEALTH_EVERY 30.0  // dev build: often, to see it work
@@ -421,9 +422,10 @@ typedef struct {
 static os_unfair_lock gpu_lk = OS_UNFAIR_LOCK_INIT;
 static group_t groups[GPU_KINDS + GROUPS];  // the first GPU_KINDS: sizes that don't fit in the others
 static int n_groups;
-// Shared buffers of 16 MB or more, by who made them, and those with a texture over them: how much of a buffer its texture uses.
-enum { FROM_POOL, FROM_CPU_TEXTURE, FROM_OTHERS, FROMS, BIG = 16 << 20 };
-static struct { long n; long long bytes; } big[FROMS], viewed;
+// Shared buffers of 16 MB or more, by where the call that made them returns to, from the start of its file, and those with a texture over
+// them: how much of a buffer its texture uses. The first ones are made before the game's build is known, so the log names the callers.
+enum { BIG_MAKERS = 16, BIG = 16 << 20 };
+static struct { uintptr_t from; long n; long long bytes; } big[BIG_MAKERS + 1], viewed;  // the last: those from callers that don't fit
 static long long in_view;
 
 @interface BoostSized : NSObject {
@@ -433,7 +435,7 @@ static long long in_view;
     double born;
     bool in_heap;  // group is its heap's
     bool is_big;
-    int from;
+    int from;  // in big
     long long view;  // bytes of the last texture made over it
 }
 @end
@@ -527,14 +529,25 @@ static void log_gpu(void) {
               SUM(GPU_TEXTURE), SUM(GPU_BUFFER), SUM(GPU_HEAP), used / 1073741824, used_n);
 #undef SUM
     os_unfair_lock_lock(&gpu_lk);
-    __typeof__(big[0]) b[FROMS], v = viewed;
+    __typeof__(big[0]) b[BIG_MAKERS + 1], v = viewed;
     memcpy(b, big, sizeof b);
     const long long w = in_view;
     os_unfair_lock_unlock(&gpu_lk);
-    if (b[0].n + b[1].n + b[2].n)
-        boost_log("boost: shared buffers of 16 MB or more: %ld from the game's pool %.0f MB, %ld for textures the CPU reads %.0f MB, %ld others %.0f MB; "
-                  "%ld with a texture over them %.0f MB, %.0f MB of it in the texture", b[FROM_POOL].n, b[FROM_POOL].bytes / 1048576.0, b[FROM_CPU_TEXTURE].n,
-                  b[FROM_CPU_TEXTURE].bytes / 1048576.0, b[FROM_OTHERS].n, b[FROM_OTHERS].bytes / 1048576.0, v.n, v.bytes / 1048576.0, w / 1048576.0);
+    const boost_build_t *const build = diag_build;
+    const bool named = build && build->pool.page_made;
+    enum { OTHERS, POOL, CPU_TEXTURE, FROMS };
+    __typeof__(big[0]) by[FROMS] = {0};
+    for (int i = 0; i <= BIG_MAKERS; i++) {
+        const int k = !named || !b[i].from ? OTHERS : b[i].from == build->pool.page_made ? POOL : b[i].from == build->pool.cpu_texture_made ? CPU_TEXTURE : OTHERS;
+        by[k].n += b[i].n, by[k].bytes += b[i].bytes;
+    }
+    char who[200];
+    if (named) snprintf(who, sizeof who, "%ld from the game's pool %.0f MB, %ld for textures the CPU reads %.0f MB, %ld others %.0f MB", by[POOL].n,
+                        by[POOL].bytes / 1048576.0, by[CPU_TEXTURE].n, by[CPU_TEXTURE].bytes / 1048576.0, by[OTHERS].n, by[OTHERS].bytes / 1048576.0);
+    else snprintf(who, sizeof who, "%ld %.0f MB, and boost doesn't know who makes them in this game build", by[OTHERS].n, by[OTHERS].bytes / 1048576.0);
+    if (by[OTHERS].n + by[POOL].n + by[CPU_TEXTURE].n)
+        boost_log("boost: shared buffers of 16 MB or more: %s; %ld with a texture over them %.0f MB, %.0f MB of it in the texture", who, v.n,
+                  v.bytes / 1048576.0, w / 1048576.0);
     qsort(now, GPU_KINDS + GROUPS, sizeof *now, by_bytes);
     log_groups("the largest", now, GPU_KINDS + GROUPS, false, t);
     qsort(now, GPU_KINDS + GROUPS, sizeof *now, by_growth);
@@ -608,12 +621,15 @@ static void note_large(NSUInteger length, MTLResourceOptions options, void *call
     name_calls(b.calls, from, sizeof from);
     boost_log("boost: a buffer of %lu bytes, options 0x%lx, made at %s", length, options, from);
 }
-static void note_big(id made, uintptr_t from) {  // from: where the call returns to, from the start of its file
+static void note_big(id made, uintptr_t from) {
     __unsafe_unretained BoostSized *s = objc_getAssociatedObject(made, K_SIZED);
     if (!s) return;
     os_unfair_lock_lock(&gpu_lk);
-    s->is_big = true, s->from = from == 0x35fc8d0 ? FROM_POOL : from == 0x3630e50 ? FROM_CPU_TEXTURE : FROM_OTHERS;  // of build 69f7f335c0ba
-    big[s->from].n++, big[s->from].bytes += s->bytes;
+    int i = 0;
+    while (i < BIG_MAKERS && big[i].n && big[i].from != from) i++;  // one whose buffers are all gone is free again
+    if (i < BIG_MAKERS) big[i].from = from;
+    s->is_big = true, s->from = i;
+    big[i].n++, big[i].bytes += s->bytes;
     os_unfair_lock_unlock(&gpu_lk);
 }
 typedef id (*view_fn)(id, SEL, MTLTextureDescriptor *, NSUInteger, NSUInteger) BOOST_RETAINED;

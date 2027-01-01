@@ -14,7 +14,6 @@
 #include <new>
 #include <vector>
 extern "C" {
-#include "builds.h"
 #include "hooks.h"
 #include "log.h"
 #include "pool.h"
@@ -23,20 +22,7 @@ void objc_autoreleasePoolPop(void *);
 void *objc_retain(void *);
 }
 
-// ---- The game's buffer pool, as read in this build ---------------------------------------------------------------------
-
-static boost_build_t pool_builds[] = {
-    {"69f7f335c0bac97f7e1de98d1feeb8f3708d2ce8d1e4e80691bd2a68d09009ac", ""},
-    {NULL, NULL},
-};
-// From the start of its executable:
-#define RENDERER_AT 0x4f18170  // the game's pointer to its renderer
-#define PAGE_VTABLE_AT 0x4d60928  // the vtable of a page's reference count, whose last release only releases the MTLBuffer
-#define PAGE_MADE_AT 0x35fc8d0  // where its one call that makes a buffer for the pool returns to
-#define ALLOCATED_AT 0x4f123a0  // the bytes it has asked for with its own allocator and not freed
-// Where its seven calls of commit return to: of uploads, of a frame's command lists (two) and in the present method (four). Each
-// runs inside a method of the renderer, which reads the renderer afterwards.
-static const uintptr_t commit_at[] = {0x3633c0c, 0x35f5074, 0x35f50ec, 0x35f58f8, 0x35f5cd4, 0x35f5dc8, 0x35f5e04};
+// ---- The game's buffer pool, as read in the builds whose row has its addresses (builds.c) --------------------------------
 
 struct page_t {  // a free buffer
     std::shared_ptr<void> buffer;
@@ -103,7 +89,8 @@ struct figures_t {
     bool blocks;
     kind_t kinds[KINDS];
 };
-static std::atomic<bool> on, known;  // known: it is the build above
+static std::atomic<bool> on;
+static std::atomic<const boost_build_t *> build;  // the row of this build, once it is known to have the addresses
 static char *game;  // the start of its executable
 static renderer_t **renderer;
 static uintptr_t page_vtable;
@@ -347,14 +334,15 @@ static IMP o_commit;
 static void h_commit(id cb, SEL s) {
     const uintptr_t to = (uintptr_t)__builtin_return_address(0);
     ((void (*)(id, SEL))ORIG(o_commit))(cb, s);
-    for (uintptr_t at : commit_at)
+    const boost_build_t *const b = build.load(std::memory_order_acquire);
+    if (!b) return;
+    for (uintptr_t at : b->pool.commits)
         if (to - (uintptr_t)game == at) return matched.store(true, std::memory_order_relaxed), tick();
 }
 void pool_install(Class c) {
     for (uint32_t i = 0; i < _dyld_image_count(); i++)
         if (_dyld_get_image_header(i)->filetype == MH_EXECUTE) { game = (char *)_dyld_get_image_header(i); break; }
     if (!game) return;
-    renderer = (renderer_t **)(game + RENDERER_AT), page_vtable = (uintptr_t)game + PAGE_VTABLE_AT;
     boost_swap(c, sel_registerName("commit"), (IMP)h_commit, &o_commit);
 }
 
@@ -363,7 +351,8 @@ void pool_made(size_t length, size_t options) {
 }
 
 void *pool_take(size_t length, size_t options, const void *caller) {
-    if (length != PAGE || options || (uintptr_t)caller - (uintptr_t)game != PAGE_MADE_AT || !os_unfair_lock_trylock(&held_lk)) return NULL;
+    const boost_build_t *const b = build.load(std::memory_order_acquire);
+    if (!b || length != PAGE || options || (uintptr_t)caller - (uintptr_t)game != b->pool.page_made || !os_unfair_lock_trylock(&held_lk)) return NULL;
     std::shared_ptr<void> page;
     if (n_held) page = std::move(held[--n_held].page);
     os_unfair_lock_unlock(&held_lk);
@@ -373,8 +362,9 @@ void *pool_take(size_t length, size_t options, const void *caller) {
 }
 
 bool pool_allocated(unsigned long long *bytes) {
-    const char *const at = game + ALLOCATED_AT;
-    if (!known.load(std::memory_order_acquire) || !good(at)) return false;
+    const boost_build_t *const b = build.load(std::memory_order_acquire);
+    const char *const at = b ? game + b->pool.allocated : NULL;
+    if (!good(at)) return false;
     *bytes = __atomic_load_n((const unsigned long long *)at, __ATOMIC_RELAXED);
     return true;
 }
@@ -399,14 +389,14 @@ void pool_log(void) {
               f.held, f.held * PAGE / 1048576.0, given.exchange(0), f.gone, f.gone_size / 1048576.0, again[0], again[1], !f.blocks ? "not read" : blocks[0] ? blocks : "none", f.arenas[0], f.arenas[1]);
 }
 
-void pool_start(const char *exe) {
-    char build[32];
-    if (!boost_build_known_in(pool_builds, exe, build)) {
-        boost_log("boost: memory trim off: it isn't made for game build %s", build);
+void pool_start(const boost_build_t *b, const char *label) {
+    if (!b || !b->pool.renderer) {
+        boost_log("boost: memory trim off: it isn't made for game build %s", label);
         return;
     }
-    if (!renderer) return;
-    known.store(true, std::memory_order_release);
+    if (!game) return;
+    renderer = (renderer_t **)(game + b->pool.renderer), page_vtable = (uintptr_t)game + b->pool.page_vtable;
+    build.store(b, std::memory_order_release);
     boost_log("boost: memory trim on");
     on.store(true, std::memory_order_release);
     atexit([] { leaving = true; });  // the release would run while the game takes itself apart

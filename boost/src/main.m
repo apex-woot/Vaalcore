@@ -120,16 +120,18 @@ static void my_open_app(id self, SEL sel, NSURL *url, NSWorkspaceOpenConfigurati
     atomic_load_explicit(&real_open_app, memory_order_acquire)(self, sel, url, config, done);
 }
 
-// Hashes the game's executable off the main thread and logs whether this build has been tested. Warning only, but for the
-// memory trim: that runs on one build.
+// Hashes the game's executable off the main thread, logs whether this build has been tested, and passes its row to the parts that need
+// one. The notch fix doesn't wait for it: it runs before, and finds its row by the game's code.
 static void check_build(bool trim_memory) {
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
         char exe[2048], label[32];
         uint32_t n = sizeof exe;
         if (_NSGetExecutablePath(exe, &n)) { boost_log("boost: game build unknown hasn't been tested with boost yet; boosts run as set"); return; }
-        if (boost_build_known(exe, label)) boost_log("boost: game build %s (validated)", label);
+        const boost_build_t *build = boost_build_find(boost_builds, exe, label);
+        diag_build = build;
+        if (build && build->tested) boost_log("boost: game build %s (validated)", label);
         else boost_log("boost: game build %s hasn't been tested with boost yet; boosts run as set", label);
-        if (trim_memory) pool_start(exe);
+        if (trim_memory) pool_start(build, label);
     });
 }
 

@@ -29,6 +29,7 @@
 #import <AppKit/AppKit.h>
 #import <QuartzCore/QuartzCore.h>
 
+#import "builds.h"
 #import "hooks.h"
 #import "log.h"
 #import "notchrec.h"
@@ -324,21 +325,8 @@ static void hook_size_limit(void) {  // see "The size limit" at the top
 // switches modes through one entry of a table of function pointers ("set display mode", which loads the settings,
 // sets the mode, applies them and saves). That table is data, so boost can take over the entry: when the game leaves
 // fullscreen boost remembers the resolution it had, and when it goes back boost puts that resolution in the settings
-// first, or the size of the whole screen below the notch if the game started windowed. The addresses below belong to
-// one game build; boost checks every one of them before taking over the entry and does nothing on any other build.
-typedef struct {
-    const char *label;
-    uintptr_t slot, set_mode, owner, get_int, set_int, s_display, s_width, s_height;  // addresses as linked (base 0x100000000)
-    uint32_t config_off;                                                              // owner -> settings store
-    uint32_t code[4][8];                                                              // first words of set_mode, owner, get_int, set_int
-} game_layout_t;
-static const game_layout_t layouts[] = {
-    {"27643583", 0x10498dd30, 0x100857b18, 0x1020733c8, 0x1020703d8, 0x102070e90, 0x1040e2d0c, 0x1040e310c, 0x1040e3150, 0x4d0,
-     {{0xd10543ff, 0xa9134ff4, 0xa9147bfd, 0x910503fd, 0xaa0103f3, 0x94b62ec3, 0xb4000240, 0x94606e25},
-      {0xa9be4ff4, 0xa9017bfd, 0x910043fd, 0xb0017428, 0x91192108, 0x38bfc108, 0x360000c8, 0xb0017420},
-      {0xd10583ff, 0xa9125ff8, 0xa91357f6, 0xa9144ff4, 0xa9157bfd, 0x910543fd, 0xaa0503f3, 0xaa0403f5},
-      {0xd106c3ff, 0xa9156ffc, 0xa91667fa, 0xa9175ff8, 0xa91857f6, 0xa9194ff4, 0xa91a7bfd, 0x910683fd}}},
-};
+// first, or the size of the whole screen below the notch if the game started windowed. The addresses are those of a game build
+// (builds.c); boost checks every one of them before taking over the entry and does nothing on any other build.
 typedef int (*set_mode_fn)(void *, int);
 typedef void *(*owner_fn)(void);
 typedef int (*get_int_fn)(void *, const wchar_t *, int, const wchar_t *, int, int *);
@@ -397,27 +385,28 @@ static bool code_matches(uintptr_t at, const uint32_t want[8]) { return !memcmp(
 static bool wide_is(uintptr_t at, const wchar_t *want) { return !wcscmp((const wchar_t *)at, want); }
 static void hook_mode_switch(void) {
     if (!game_header) return;
-    const intptr_t slide = (intptr_t)game_header - 0x100000000;
-    for (size_t i = 0; i < sizeof layouts / sizeof *layouts; i++) {
-        const game_layout_t *L = &layouts[i];
-        void **slot = (void **)(L->slot + slide);
-        if (*slot != (void *)(L->set_mode + slide)) continue;
-        if (!code_matches(L->set_mode + slide, L->code[0]) || !code_matches(L->owner + slide, L->code[1]) ||
-            !code_matches(L->get_int + slide, L->code[2]) || !code_matches(L->set_int + slide, L->code[3])) continue;
-        if (!wide_is(L->s_display + slide, L"DISPLAY") || !wide_is(L->s_width + slide, L"resolution_width") ||
-            !wide_is(L->s_height + slide, L"resolution_height")) continue;
-        game_owner = (owner_fn)(L->owner + slide);
-        game_get_int = (get_int_fn)(L->get_int + slide);
-        game_set_int = (set_int_fn)(L->set_int + slide);
-        k_display = (const wchar_t *)(L->s_display + slide);
-        k_width = (const wchar_t *)(L->s_width + slide);
-        k_height = (const wchar_t *)(L->s_height + slide);
+    const uintptr_t base = (uintptr_t)game_header;
+    for (const boost_build_t *b = boost_builds; b->sha256; b++) {
+        const __typeof__(b->notch) *L = &b->notch;
+        if (!L->slot) continue;
+        void **slot = (void **)(L->slot + base);
+        if (*slot != (void *)(L->set_mode + base)) continue;
+        if (!code_matches(L->set_mode + base, L->code[0]) || !code_matches(L->owner + base, L->code[1]) ||
+            !code_matches(L->get_int + base, L->code[2]) || !code_matches(L->set_int + base, L->code[3])) continue;
+        if (!wide_is(L->s_display + base, L"DISPLAY") || !wide_is(L->s_width + base, L"resolution_width") ||
+            !wide_is(L->s_height + base, L"resolution_height")) continue;
+        game_owner = (owner_fn)(L->owner + base);
+        game_get_int = (get_int_fn)(L->get_int + base);
+        game_set_int = (set_int_fn)(L->set_int + base);
+        k_display = (const wchar_t *)(L->s_display + base);
+        k_width = (const wchar_t *)(L->s_width + base);
+        k_height = (const wchar_t *)(L->s_height + base);
         config_off = L->config_off;
         real_set_mode = (set_mode_fn)*slot;
         const uintptr_t pg = (uintptr_t)slot & ~(uintptr_t)(getpagesize() - 1);
         if (mprotect((void *)pg, (size_t)getpagesize(), PROT_READ | PROT_WRITE)) { boost_log("boost: notch mode switch not hooked (memory)"); return; }
         *slot = (void *)my_set_mode;
-        boost_log("boost: notch mode switch hooked (game build %s): going fullscreen mid-session keeps the fullscreen size", L->label);
+        boost_log("boost: notch mode switch hooked (game build %s): going fullscreen mid-session keeps the fullscreen size", b->label ? b->label : b->sha256);
         return;
     }
     boost_log("boost: notch mode switch not hooked: this game build isn't one boost knows the layout of");

@@ -37,7 +37,7 @@ build/test/test_notchrec: tests/test_notchrec.c src/notchrec.c src/notchrec.h | 
 build/test/test_builds: tests/test_builds.c src/builds.c src/builds.h | build/test
 	clang $(ARCH) -O2 -Wall -Wextra -Werror -Isrc -o $@ tests/test_builds.c src/builds.c
 
-build/test/test_frames: tests/test_frames.m src/diag.m src/diag.h src/passes.h src/pool.h src/hooks.m src/hooks.h src/log.h | build/test
+build/test/test_frames: tests/test_frames.m src/diag.m src/diag.h src/passes.h src/pool.h src/builds.h src/hooks.m src/hooks.h src/log.h | build/test
 	clang $(ARCH) -O2 -Wall -Wextra -Werror -fobjc-arc -Isrc -o $@ tests/test_frames.m src/hooks.m -framework AppKit -framework Metal -framework QuartzCore -framework IOKit
 
 build/test/test_pool: tests/test_pool.mm src/pool.cpp src/pool.h src/builds.c src/builds.h src/hooks.m src/hooks.h src/log.h | build/test
@@ -185,6 +185,7 @@ relaunch-test: build/libpoe2boost.dylib build/test/librecorder.dylib build/test/
 	tests/test_relaunch.sh
 
 test: build/test/test_shared_launch build/test/test_settings build/test/test_notchrec build/test/test_builds build/test/test_frames build/test/test_pool shared-check smoke compute-test passes-test launcher-test installer-test standalone-test relaunch-test
+	python3 -I tests/test_find_build.py
 	build/test/test_shared_launch
 	build/test/test_settings
 	build/test/test_notchrec

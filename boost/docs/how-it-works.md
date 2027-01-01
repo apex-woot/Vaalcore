@@ -106,7 +106,7 @@ the windowed size after leaving and re-entering fullscreen and saves it; that se
 correction puts it right at the next start.
 About 20 seconds after launch (and every 15 seconds after that, up to 20 times, until the game is fullscreen), a check
 compares the configured size with the window the game really got and, if the height is a row or two off, learns the
-real height for the next launch. Displays without a notch get only the size-cap fix. Switching to fullscreen during a session: while windowed the game keeps its resolution setting at the window's size (1822 rows on a 16" MacBook Pro, because of the title bar) and keeps it when it goes fullscreen, so the picture is stretched and about 4% slower. The game switches modes through one entry of a table of function pointers in its data; boost takes over that entry, remembers the fullscreen resolution when the game leaves fullscreen, and puts it back (or, if the game started windowed, the whole screen below the notch) before the game applies the new mode. The addresses belong to one game build and boost checks each of them first; on any other build this part stays off. Tested on a 16" MacBook Pro
+real height for the next launch. Displays without a notch get only the size-cap fix. Switching to fullscreen during a session: while windowed the game keeps its resolution setting at the window's size (1822 rows on a 16" MacBook Pro, because of the title bar) and keeps it when it goes fullscreen, so the picture is stretched and about 4% slower. The game switches modes through one entry of a table of function pointers in its data; boost takes over that entry, remembers the fullscreen resolution when the game leaves fullscreen, and puts it back (or, if the game started windowed, the whole screen below the notch) before the game applies the new mode. The addresses belong to a game build (see [Game builds](#game-builds)) and boost checks each of them first; on any other build this part stays off. Tested on a 16" MacBook Pro
 only.
 
 **Small passes as compute** (`src/shaderid.m`, `src/passes.m`, `src/p2c_kernels.metal`). On Apple GPUs a render pass
@@ -185,8 +185,8 @@ first write to all of it.
 This is the one part that changes the game's own memory: it takes entries off that list, under the game's own lock, and
 drops the game's reference to each, as the game does with a buffer it no longer needs. These rules keep it safe:
 
-- It runs only when the SHA-256 of the executable is the one build whose code was read (starting `69f7f335c0ba`). On any other
-  build it logs one line and stays off.
+- It runs only when the SHA-256 of the executable is that of a build whose code was read and whose row has the addresses (see
+  [Game builds](#game-builds)): now the one starting `69f7f335c0ba`. On any other build it logs one line and stays off.
 - It looks at the list only inside those seven commits, where the game's code uses the renderer right after the call. So the
   renderer is there, and with it the list. Boost also holds a reference to the pool while it looks.
 - It never waits for a lock: if another thread has the one it needs, it skips that look, or lets the game make a new buffer.
@@ -224,10 +224,15 @@ hasn't been measured yet. What the code of the build starting `69f7f335c0ba` doe
 
 ## Game builds
 
-The library hashes the game's executable (SHA-256, off the main thread) and compares it with a list compiled into it
-(`src/builds.c`; the app uses the same list). The list only drives a warning: on any build every switch works as set, except Memory trim, which has a build of its own. An
-unlisted build gets "This game version might be supported (Untested)" in the app (a listed one: "This game version is supported"), and the log says
-`game build <12 hex digits> hasn't been tested with boost yet; boosts run as set`. A build is added after checking it:
+All that is tied to one build of the game is in one table, `src/builds.c`, with a row for each build: the SHA-256 of its executable,
+whether boost was tested with it, and the addresses that Memory trim, the log and the notch fix's mode switch need. The library hashes
+the executable once at each start, off the main thread, and passes the row to the parts. Only the mode switch can't wait for the hash: it
+compares the game's code with each row that has its values. A part without values in the row stays off, or leaves out what it can't
+know, and the log says so.
+
+Whether a build is tested only drives a warning, in the log and in the app, which uses the same table. All other switches work as set on
+any build. An untested build gets "This game version might be supported (Untested)" in the app (a tested one: "This game version is supported"), and the log says
+`game build <12 hex digits> hasn't been tested with boost yet; boosts run as set`. A build is marked as tested after checking it:
 fps, an image comparison, and GPU memory across fullscreen toggles.
 
 Validated so far:
@@ -236,6 +241,39 @@ Validated so far:
 |---|---|
 | 27491293 | `8fff9c9d857fdc6e8cf6221573c3f411ee5e28da15ddb700c1ea7076b57fb63d` |
 | 27643583 (1.0.1) | `070c9433a14afdf6a26d4a66e3aa7f586052edf7414ce86cb1faa53cf3a673c3` |
+
+**The mode switch in the build starting `69f7f335c0ba`.** Its row has no values for it, so it is off. They are known from the executable
+alone, and **nobody has tried them in the game**: `set_mode` 0x857b14, `owner` 0x20733c4, `get_int` 0x20703d4 and `set_int` 0x2070e8c,
+each 4 less than in build 27643583, and all else as in that row. Before they go in, try both ways into fullscreen. Coming back to it
+should restore the size from before. After a start in a window, boost sets the whole screen below the notch, which can be far more pixels than
+the player had set (4112x2582 on one Mac).
+
+### After a game update
+
+An update moves the game's code, so the new build needs a row of its own. Until it has one, Memory trim stays off.
+
+1. Copy the new executable (`Contents/MacOS/Path of Exile 2` in the game's app) to a folder outside the repo, and run
+   `python3 -I scripts/find_build.py <the copy>` in `boost/`. It needs only Python, on any system, and takes about 15 seconds. It searches
+   the code for the patterns in `scripts/build_patterns.json` and prints the row for Memory trim and the log. If a pattern
+   isn't there exactly once, it names that address and prints no row.
+2. **Read the code before the row goes in.** A found address means only that the few instructions around it are the same. The script
+   checks neither the layouts nor what the functions do, and Memory trim changes the game's memory by them. Compare with the last
+   build that has a row:
+   - the layouts at the top of `src/pool.cpp`, with the functions that use them. In the build starting `69f7f335c0ba` they are the search of the free
+     list (0x35fbf84), the making of a buffer (0x35fc870) and its return to the list (0x35fcd7c), from the start of the executable;
+   - the seven places that commit: the call is still `commit`, it is inside a method of the renderer, and the renderer is used after it;
+   - the last release of a page: it still only releases the `MTLBuffer`.
+3. Add the row to `src/builds.c`, without `.label` and `.tested`, and run `make test`. Then play, and look in the log for `memory trim on` without
+   an `off until the game restarts` after it.
+4. For an address that wasn't found, find its place by hand, starting from the same function in the last build. Then replace its pattern.
+
+A pattern is 8 instructions as `value` or `value/mask`, in hex. Only the bits of the mask count. Left out are those that
+change when code or data moves: the distances in `adrp` and branches, and the offsets in the `add` or load that completes an `adrp`. Offsets into
+a struct stay in, so a changed layout there is seen. `at` is the instruction, counted from 0, whose address is wanted. With `"read": "adrp"` it is the
+address that this `adrp` and the instruction after it lead to. Use as few instructions as match in one place only. Nothing else of the
+game's code, and never its executable, goes into the repo.
+
+The script doesn't look for the values of the mode switch.
 
 ## Diagnostics
 
@@ -308,7 +346,7 @@ health line's GPU time.
   the game, its libraries and boost have allocated and not freed. If both grow by the same, something keeps its memory. If only held
   grows, it is free space between blocks. Counting makes every thread's malloc wait, so it happens only here.
 - `the game's own count of what it has allocated, with the change since the last line: 3.10 GB (+42.0 MB, +2447 bytes per frame)`: in every
-  health line's set, only in the build that Memory trim is made for. The game counts what goes through its own allocator, so this
+  health line's set, only in a build that Memory trim is made for, and with it on. The game counts what goes through its own allocator, so this
   costs one read. If malloc's memory in use grows and this doesn't, the memory belongs to a library, macOS or boost.
 - `the game's GPU memory, with the change since the last line and the mean age: 5200 textures 3.10 GB (+0.40, 12.0 min), 900
   buffers 1.20 GB (+0.02, 25.0 min), 12 heaps 0.50 GB (+0.00, 30.1 min), 0.20 GB of it used by 900 buffers and textures`:
@@ -320,8 +358,8 @@ health line's GPU time.
   are grouped by size and pixel format (the number of the `MTLPixelFormat`), buffers and heaps by size up to a power of two.
   A group that grows while its mean age rises by 5 minutes a line keeps what it has: nothing in it goes.
 - `shared buffers of 16 MB or more: 60 from the game's pool 1010 MB, 4 for textures the CPU reads 64 MB, 0 others 0 MB; 25 with a
-  texture over them 400 MB, 30 MB of it in the texture`: those that exist, by the place in the game's code that made them (as in build
-  `69f7f335c0ba`). The game puts a texture over the index buffers of its meshes. The rest of such a buffer is waste, because the
+  texture over them 400 MB, 30 MB of it in the texture`: those that exist, by the place in the game's code that made them. In a
+  build without the addresses of these places it says `and boost doesn't know who makes them in this game build` instead. The game puts a texture over the index buffers of its meshes. The rest of such a buffer is waste, because the
   game gives a small mesh a whole upload page when one is free. A buffer counts with its last texture until the buffer goes, so free
   ones count too, and those that boost holds. One that boost gives back counts without a texture until the game makes the next.
 - `the game's buffer pool: free: 0 of 16 MB or more 0 MB, 5 smaller 9 MB, 2 with other options 32 MB; boost holds 6 pages 96 MB; since
@@ -388,7 +426,7 @@ the next launch and starts over, so the two never take more than about 1 MB.
 ## Tests
 
 `make test` runs the shared-launch module against fake `localconfig.vdf` files (every cell of the table above, both
-install orders), the settings and notch-record readers, the build list, the figures of the health lines, the memory trim on a pool like the game's, a launcher test (the environment it builds for each
+install orders), the settings and notch-record readers, the table of game builds, the script that finds the addresses of a new one (on small made-up files), the figures of the health lines, the memory trim on a pool like the game's, a launcher test (the environment it builds for each
 combination of installed libraries), a load test with a hardened host that uses the game's bundle id, tests of the
 concurrent-compute and pass hooks and kernels on a stand-in host, and the app's command line against a temporary home and
 a stand-in Steam folder. Nothing in the tests touches the real Steam or the real game.

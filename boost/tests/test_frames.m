@@ -133,6 +133,12 @@ static void period(snap_t a) {  // of 10 s, up to now
 @end
 @implementation Sized
 @end
+// A page of a GPU that the game lost.
+@interface Lost : NSObject
+@property id device;
+@end
+@implementation Lost
+@end
 static bool no_memory;
 BOOST_RETAINED static id new_sized(id d, SEL s, NSUInteger n, MTLResourceOptions o) {
     (void)d; (void)s; (void)o;
@@ -699,7 +705,8 @@ int main(void) {
             [made addObject:[d newBufferWithLength:16 << 20 options:0]];
             [made addObject:[d newBufferWithLength:15 << 20 options:0]];
             [made addObject:[d newBufferWithLength:16 << 20 options:MTLResourceStorageModePrivate]];
-            for (uintptr_t from = 0x35fc8d0; from; from = from == 0x35fc8d0 ? 0x3630e50 : 0) {
+            static const boost_build_t row = {.pool = {.page_made = 0x7000000, .cpu_texture_made = 0x7100000}}, empty;
+            for (uintptr_t from = 0x7000000; from <= 0x7100000; from += 0x100000) {
                 id o = [NSObject new];
                 gpu_made(o, GPU_BUFFER, 20 << 20, 0, 0, 0);
                 note_big(o, from);
@@ -710,24 +717,61 @@ int main(void) {
                     MTLTextureDescriptor *t = [MTLTextureDescriptor textureBufferDescriptorWithPixelFormat:MTLPixelFormatR32Uint width:k << 18 resourceOptions:0 usage:MTLTextureUsageShaderRead];
                     CHECK([made[i] newTextureWithDescriptor:t offset:0 bytesPerRow:k << 20] != nil);
                 }
+            for (int i = 0; i < 2; i++) {  // the build isn't known yet, or has no addresses
+                diag_build = i ? &empty : NULL;
+                all[0] = 0;
+                log_gpu();
+                CHECK(strstr(all, "boost: shared buffers of 16 MB or more: 3 56 MB, and boost doesn't know who makes them in this game build; "
+                                  "1 with a texture over them 16 MB, 1 MB of it in the texture"));
+            }
+            diag_build = &row;
             all[0] = 0;
             log_gpu();
             CHECK(strstr(all, "boost: shared buffers of 16 MB or more: 1 from the game's pool 20 MB, 1 for textures the CPU reads 20 MB, 1 others 16 MB; "
                               "1 with a texture over them 16 MB, 1 MB of it in the texture"));
             // That buffer a second time: the same one, still counted once, and with no texture over it until the next is made.
             held = (void *)CFBridgingRetain(made[0]);
+            const int own = ((BoostSized *)objc_getAssociatedObject(made[0], K_SIZED))->from;
             CHECK([d newBufferWithLength:(16 << 20) - 1 options:0] != made[0] && held);
             id<MTLBuffer> page = [d newBufferWithLength:16 << 20 options:0];
-            CHECK(page == made[0] && !held && !viewed.n && !viewed.bytes && !in_view && big[FROM_OTHERS].n == 1);
+            CHECK(page == made[0] && !held && !viewed.n && !viewed.bytes && !in_view && big[own].n == 1);
             MTLTextureDescriptor *over = [MTLTextureDescriptor textureBufferDescriptorWithPixelFormat:MTLPixelFormatR32Uint width:1 << 18 resourceOptions:0 usage:MTLTextureUsageShaderRead];
             CHECK([page newTextureWithDescriptor:over offset:0 bytesPerRow:1 << 20] != nil);
             CHECK(viewed.n == 1 && viewed.bytes == 16 << 20 && in_view == 1 << 20);
             page = nil;
+            // One of another GPU is let go of, and the game gets a new one of its own.
+            __weak Lost *lost;
+            @autoreleasepool {
+                Lost *l = [Lost new];
+                l.device = [NSObject new];
+                lost = l, held = (void *)CFBridgingRetain(l);
+            }
+            page = [d newBufferWithLength:16 << 20 options:0];
+            CHECK(!held && !lost && page.device == d && page.length == 16 << 20);
+            page = nil;
+            // More callers than there is room for: the rest count as others.
+            for (uintptr_t from = 1; from <= BIG_MAKERS + 2; from++) {
+                id o = [NSObject new];
+                gpu_made(o, GPU_BUFFER, 20 << 20, 0, 0, 0);
+                note_big(o, from == BIG_MAKERS + 2 ? 0x7000000 : from);
+                [made addObject:o];
+            }
+            CHECK(big[BIG_MAKERS].n && !big[BIG_MAKERS].from);
+            all[0] = 0;
+            log_gpu();
+            CHECK(strstr(all, "more: 2 from the game's pool 40 MB, 1 for textures the CPU reads 20 MB, 18 others 356 MB; "));
             [made removeAllObjects];
         }
         all[0] = 0;
         log_gpu();
-        CHECK(!strstr(all, "shared buffers") && !viewed.n && !viewed.bytes && !in_view && !big[FROM_OTHERS].bytes);
+        CHECK(!strstr(all, "shared buffers") && !viewed.n && !viewed.bytes && !in_view);
+        for (int i = 0; i <= BIG_MAKERS; i++) CHECK(!big[i].n && !big[i].bytes);
+        @autoreleasepool {  // the places of callers whose buffers are gone are free again
+            id o = [NSObject new];
+            gpu_made(o, GPU_BUFFER, 20 << 20, 0, 0, 0);
+            note_big(o, 0x7100000 + 1);
+            CHECK(!big[BIG_MAKERS].n);
+        }
         printf("  ok   big_shared_buffers\n");
 
         // Buffers over 64 MB: once for each size, options and place, at most 8.
