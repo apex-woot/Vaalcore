@@ -7,7 +7,6 @@ use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use serde::Deserialize;
 use serde_json::{Value, json};
 use tao::event_loop::{EventLoopProxy, EventLoopWindowTarget};
 
@@ -16,7 +15,9 @@ use crate::game_input::CopyOptions;
 use crate::hotkeys::{Hotkeys, Pressed};
 use crate::keys::{self, Key, Mods, Unregistered};
 use crate::menu::{self, TrayMenu};
-use crate::messages::{Action, HostConfig, Point, Rect, Shortcut};
+use crate::messages::{
+    Action, HostConfig, PageEvent, Point, Rect, Shortcut, UserAction, WriteData,
+};
 use crate::overlay::Overlay;
 use crate::page::{Need, Page};
 use crate::platform::{self, Panel, Wheel};
@@ -331,13 +332,10 @@ impl App {
                 self.send("MAIN->CLIENT::log-entry", json!({ "message": history }));
                 self.overlay.send_focus();
             }
-            PageMessage::Event { text } => {
-                let event: Value = serde_json::from_str(&text).unwrap_or_default();
-                let name = event["name"].as_str().unwrap_or_default().to_owned();
-                if let Err(error) = self.page_event(&name, &event["payload"]) {
-                    self.log(&format!("error [App] Cannot read {name}: {error}"));
-                }
-            }
+            PageMessage::Event { text } => match PageEvent::read(&text) {
+                Ok(event) => self.page_event(event),
+                Err(error) => self.log(&format!("error [Page] Cannot read the message {error}")),
+            },
             PageMessage::BrowserOpen { url } if proxy::is_trade_site(&url) => {
                 let overlay = &mut self.overlay;
                 if let Err(error) = overlay.views.open_in_browser(&overlay.panel, &url) {
@@ -357,50 +355,43 @@ impl App {
         }
     }
 
-    fn page_event(&mut self, name: &str, payload: &Value) -> serde_json::Result<()> {
-        let text = |key: &str| payload[key].as_str().unwrap_or_default();
-        match name {
-            "CLIENT->MAIN::save-config" => {
-                let contents = text("contents");
-                let saved = self.page.store.lock().unwrap().save(contents);
+    fn page_event(&mut self, event: PageEvent) {
+        match event {
+            PageEvent::SaveConfig { contents } => {
+                let saved = self.page.store.lock().unwrap().save(&contents);
                 if let Err(error) = saved {
                     self.log(&format!("error [Config] config.json is not saved: {error}"));
                 }
                 self.send("MAIN->CLIENT::config-changed", json!({ "contents": contents }));
             }
-            "CLIENT->MAIN::update-host-config" => self.apply(HostConfig::deserialize(payload)?),
-            "CLIENT->MAIN::user-action" => match text("action") {
-                "quit" => self.has_quit = true,
-                "stash-search" => self.search_stash(text("text").to_owned()),
-                _ => {}
-            },
-            "CLIENT->MAIN::log-entry" => {
+            PageEvent::UpdateHostConfig(config) => self.apply(*config),
+            PageEvent::UserAction(UserAction::Quit) => self.has_quit = true,
+            PageEvent::UserAction(UserAction::StashSearch { text }) => self.search_stash(text),
+            PageEvent::LogEntry { level, message } => {
                 let line: String =
-                    text("message").lines().next().unwrap_or_default().chars().take(500).collect();
-                let level = payload["level"].as_str().unwrap_or("warn");
+                    message.lines().next().unwrap_or_default().chars().take(500).collect();
                 self.log(&format!("{level} [renderer] {line}"));
             }
-            "OVERLAY->MAIN::render-state" => {
-                self.overlay.has_content = payload["shouldShow"] == true;
+            PageEvent::RenderState { should_show } => {
+                self.overlay.has_content = should_show;
                 self.overlay.update();
             }
-            "OVERLAY->MAIN::focus-game" => self.overlay.close(),
-            "OVERLAY->MAIN::focus-overlay" => self.overlay.open(),
-            "OVERLAY->MAIN::track-area" => {
-                self.tracker = Some(Tracker::new(Deserialize::deserialize(payload)?));
+            PageEvent::FocusGame => self.overlay.close(),
+            PageEvent::FocusOverlay {} => self.overlay.open(),
+            PageEvent::TrackArea(area) => self.tracker = Some(Tracker::new(area)),
+            PageEvent::ControllerPress { buttons } => self.press_controller(&buttons),
+            PageEvent::WriteData(WriteData::Session { start: true, name: None }) => {
+                self.log("error [Page] The start of a session has no name");
             }
-            "OVERLAY->MAIN::controller-press" => {
-                let buttons: Vec<u32> = Deserialize::deserialize(&payload["buttons"])?;
-                self.press_controller(&buttons);
-            }
-            "CLIENT->MAIN::write-data" if payload["start"] == true => {
+            PageEvent::WriteData(WriteData::Session { start: true, name: Some(name) }) => {
                 self.log("warn [App] Item data collection is not part of this app");
-                let answer = json!({ "sessionName": text("name"), "result": "failed" });
+                let answer = json!({ "sessionName": name, "result": "failed" });
                 self.send("MAIN->CLIENT::library-session", answer);
             }
-            _ => {}
+            PageEvent::UserAction(UserAction::CheckForUpdate)
+            | PageEvent::WriteData(WriteData::Session { start: false, .. } | WriteData::LogItem)
+            | PageEvent::LeftOut(_) => {}
         }
-        Ok(())
     }
 
     fn press_controller(&mut self, buttons: &[u32]) {
@@ -415,6 +406,9 @@ impl App {
     }
 
     fn apply(&mut self, new: HostConfig) {
+        for problem in &new.problems {
+            self.log(&format!("error [Config] Cannot read the setting {problem}"));
+        }
         let given = |path: &Option<String>| path.clone().filter(|path| !path.is_empty());
         self.show_mods = self.read_show_mods(given(&new.game_config).map(PathBuf::from));
         self.overlay.title.clone_from(&new.window_title);

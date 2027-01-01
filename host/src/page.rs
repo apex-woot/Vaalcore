@@ -264,6 +264,7 @@ fn file(folder: &Path, path: &str) -> Answer {
 mod tests {
     use super::*;
     use crate::files::tests::temporary_folder;
+    use crate::messages::tests::{contract, field_names};
 
     fn page() -> Page {
         let folder = temporary_folder();
@@ -378,5 +379,8 @@ mod tests {
             serde_json::from_slice(send(&page, Method::GET, "/config", b"").body()).unwrap();
         assert_eq!(state["contents"], r#"{"a":1}"#);
         assert_eq!(state["configProblem"], Value::Null);
+        let example = &contract()["hostState"];
+        assert_eq!(field_names(&state), field_names(example));
+        assert_eq!(state["updater"], example["updater"]);
     }
 }

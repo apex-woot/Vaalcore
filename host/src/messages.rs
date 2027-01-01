@@ -3,9 +3,79 @@
 use std::time::Duration;
 
 use serde::Deserialize;
+use serde::de::{DeserializeOwned, IgnoredAny};
+use serde_json::Value;
+
+/// A message that the page sends. An unknown name and a missing field are errors.
+#[derive(Deserialize)]
+#[serde(tag = "name", content = "payload")]
+pub enum PageEvent {
+    #[serde(rename = "CLIENT->MAIN::save-config")]
+    SaveConfig { contents: String },
+    #[serde(rename = "CLIENT->MAIN::update-host-config")]
+    UpdateHostConfig(Box<HostConfig>),
+    #[serde(rename = "CLIENT->MAIN::user-action")]
+    UserAction(UserAction),
+    #[serde(rename = "CLIENT->MAIN::log-entry")]
+    LogEntry { level: String, message: String },
+    #[serde(rename = "CLIENT->MAIN::write-data")]
+    WriteData(WriteData),
+    #[serde(rename = "OVERLAY->MAIN::render-state", rename_all = "camelCase")]
+    RenderState { should_show: bool },
+    #[serde(rename = "OVERLAY->MAIN::focus-game")]
+    FocusGame,
+    #[serde(rename = "OVERLAY->MAIN::focus-overlay")]
+    FocusOverlay {},
+    #[serde(rename = "OVERLAY->MAIN::track-area")]
+    TrackArea(TrackArea),
+    #[serde(rename = "OVERLAY->MAIN::controller-press")]
+    ControllerPress { buttons: Vec<u32> },
+    /// What this host leaves out on purpose: it has one page, and it does not read the screen.
+    #[serde(
+        rename = "CLIENT->MAIN::used-recently",
+        alias = "OVERLAY->MAIN::copy-item",
+        alias = "OVERLAY->MAIN::read-text",
+        alias = "OVERLAY->MAIN::reading-shown"
+    )]
+    LeftOut(IgnoredAny),
+}
+
+impl PageEvent {
+    /// Reads the JSON text of a message, or returns an error that names the message.
+    pub fn read(text: &str) -> Result<Self, String> {
+        serde_json::from_str(text).map_err(|error| {
+            let message: Value = serde_json::from_str(text).unwrap_or_default();
+            format!("{}: {error}", message["name"])
+        })
+    }
+}
 
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(tag = "action", rename_all = "kebab-case")]
+pub enum UserAction {
+    Quit,
+    StashSearch {
+        text: String,
+    },
+    /// This host does not update itself.
+    #[serde(alias = "update-and-restart")]
+    CheckForUpdate,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "action", rename_all = "kebab-case")]
+pub enum WriteData {
+    /// The start of a session has a name, and its end has none.
+    Session { start: bool, name: Option<String> },
+    /// This host does not collect item data.
+    #[serde(alias = "client-log-event")]
+    LogItem,
+}
+
+/// The settings. A value that is missing or wrong is listed in `problems` and has the default of the page, so that the
+/// others, such as the hotkeys, still work.
+#[derive(Deserialize)]
+#[serde(try_from = "Value")]
 pub struct HostConfig {
     pub shortcuts: Vec<Shortcut>,
     pub controller_actions: Vec<ControllerAction>,
@@ -19,8 +89,64 @@ pub struct HostConfig {
     pub window_title: String,
     pub read_client_log: bool,
     pub always_show_overlay: bool,
-    #[serde(default)]
     pub start_with_game: bool,
+    pub problems: Vec<String>,
+}
+
+impl TryFrom<Value> for HostConfig {
+    type Error = &'static str;
+
+    fn try_from(payload: Value) -> Result<Self, Self::Error> {
+        if !payload.is_object() {
+            return Err("the settings are not an object");
+        }
+        let mut fields = Fields { payload, problems: Vec::new() };
+        Ok(HostConfig {
+            shortcuts: fields.list("shortcuts"),
+            controller_actions: fields.list("controllerActions"),
+            restore_clipboard: fields.value("restoreClipboard", false),
+            initial_delay: fields.value("initialDelay", 48.0),
+            client_log: fields.value("clientLog", None),
+            game_config: fields.value("gameConfig", None),
+            stash_scroll: fields.value("stashScroll", true),
+            overlay_key: fields.value("overlayKey", "Shift + Space".into()),
+            window_title: fields.value("windowTitle", "Path of Exile 2".into()),
+            read_client_log: fields.value("readClientLog", false),
+            always_show_overlay: fields.value("alwaysShowOverlay", false),
+            // The only one that the page may leave out
+            start_with_game: fields.payload.get("startWithGame").is_some()
+                && fields.value("startWithGame", false),
+            problems: fields.problems,
+        })
+    }
+}
+
+/// Reads each field of an object by itself.
+struct Fields {
+    payload: Value,
+    problems: Vec<String>,
+}
+
+impl Fields {
+    fn value<T: DeserializeOwned>(&mut self, name: &str, default: T) -> T {
+        let Some(value) = self.payload.get(name) else {
+            self.problems.push(format!("{name} is missing"));
+            return default;
+        };
+        T::deserialize(value).unwrap_or_else(|error| {
+            self.problems.push(format!("{name}: {error}"));
+            default
+        })
+    }
+
+    fn list<T: DeserializeOwned>(&mut self, name: &str) -> Vec<T> {
+        let entries: Vec<Value> = self.value(name, Vec::new());
+        let entries = entries.iter().enumerate().filter_map(|(index, entry)| {
+            let read = T::deserialize(entry);
+            read.map_err(|error| self.problems.push(format!("{name}[{index}]: {error}"))).ok()
+        });
+        entries.collect()
+    }
 }
 
 impl HostConfig {
@@ -96,4 +222,144 @@ pub struct TrackArea {
     pub close_threshold: f64,
     pub from: Point,
     pub area: Rect,
+}
+
+#[cfg(test)]
+pub mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    /// The examples that `renderer/specs/web/host-contract.test.ts` writes with the types of `ipc/`.
+    pub fn contract() -> Value {
+        serde_json::from_str(include_str!("contract.json")).unwrap()
+    }
+
+    pub fn field_names(value: &Value) -> Vec<&String> {
+        value.as_object().unwrap().keys().collect()
+    }
+
+    fn page_messages() -> Vec<Value> {
+        contract()["pageMessages"].as_array().unwrap().clone()
+    }
+
+    /// Returns what the host would log for a message.
+    fn problems(message: &Value) -> Vec<String> {
+        match PageEvent::read(&message.to_string()) {
+            Ok(PageEvent::UpdateHostConfig(config)) => config.problems,
+            Ok(_) => Vec::new(),
+            Err(error) => vec![error],
+        }
+    }
+
+    /// Returns the JSON pointers of the fields inside a value, each before the fields inside it.
+    fn fields(value: &Value, path: &str) -> Vec<String> {
+        let inside: Vec<(String, &Value)> = match value {
+            Value::Object(map) => map.iter().map(|(name, value)| (name.clone(), value)).collect(),
+            Value::Array(list) => {
+                list.iter().enumerate().map(|(index, value)| (index.to_string(), value)).collect()
+            }
+            _ => Vec::new(),
+        };
+        let nested = inside.into_iter().flat_map(|(name, value)| {
+            let path = format!("{path}/{name}");
+            let nested = fields(value, &path);
+            std::iter::once(path).chain(nested)
+        });
+        nested.collect()
+    }
+
+    #[test]
+    fn reads_each_message_of_the_page() {
+        for message in page_messages() {
+            assert_eq!(problems(&message), [""; 0], "{message}");
+        }
+    }
+
+    /// A new or renamed field in `ipc/` fails here. Read it, or add it to this list when this host has no use for it.
+    #[test]
+    fn reads_each_field_except_these() {
+        let mut unread: Vec<String> = Vec::new();
+        for message in page_messages() {
+            let name = message["name"].as_str().unwrap();
+            if matches!(PageEvent::read(&message.to_string()), Ok(PageEvent::LeftOut(_))) {
+                continue;
+            }
+            for field in fields(&message["payload"], "") {
+                if unread
+                    .iter()
+                    .any(|path| format!("{name}{field}/").starts_with(&format!("{path}/")))
+                {
+                    continue;
+                }
+                let mut wrong = message.clone();
+                // No type that the host reads can be made from it
+                *wrong["payload"].pointer_mut(&field).unwrap() = json!([[]]);
+                if problems(&wrong).is_empty() {
+                    unread.push(format!("{name}{field}"));
+                }
+            }
+        }
+        unread.sort();
+        assert_eq!(
+            unread,
+            [
+                "CLIENT->MAIN::update-host-config/expeditionPrices",
+                "CLIENT->MAIN::update-host-config/hideOverlayOnBlur",
+                "CLIENT->MAIN::update-host-config/language",
+                "CLIENT->MAIN::update-host-config/libraryAlpha",
+                "CLIENT->MAIN::update-host-config/libraryOutputPath",
+                "CLIENT->MAIN::update-host-config/logKeys",
+                "CLIENT->MAIN::update-host-config/stashCapture",
+                "CLIENT->MAIN::write-data/data",
+                "CLIENT->MAIN::write-data/header",
+                "CLIENT->MAIN::write-data/text",
+                "OVERLAY->MAIN::focus-overlay/byController",
+                "OVERLAY->MAIN::track-area/dpr",
+            ]
+        );
+    }
+
+    #[test]
+    fn names_a_message_that_it_cannot_read() {
+        let problem = |message: Value| problems(&message).join("");
+        let unknown = problem(json!({ "name": "OVERLAY->MAIN::new", "payload": {} }));
+        assert!(unknown.starts_with("\"OVERLAY->MAIN::new\": unknown variant"), "{unknown}");
+        let missing = problem(json!({ "name": "CLIENT->MAIN::save-config", "payload": {} }));
+        let expected = "\"CLIENT->MAIN::save-config\": missing field `contents`";
+        assert!(missing.starts_with(expected), "{missing}");
+        assert_eq!(problem(json!("")).split(':').next(), Some("null"));
+    }
+
+    #[test]
+    fn keeps_the_settings_that_it_can_read() {
+        let messages = page_messages();
+        let message =
+            messages.iter().find(|message| message["name"] == "CLIENT->MAIN::update-host-config");
+        let mut payload = message.unwrap()["payload"].clone();
+        let count = payload["shortcuts"].as_array().unwrap().len();
+        payload["shortcuts"][1]["action"]["type"] = json!("new-action");
+        payload["restoreClipboard"] = json!("yes");
+        let map = payload.as_object_mut().unwrap();
+        map.remove("windowTitle");
+        map.remove("startWithGame");
+
+        let config = HostConfig::try_from(payload).unwrap();
+
+        assert_eq!(config.shortcuts.len(), count - 1);
+        assert_eq!(config.controller_actions.len(), 1);
+        assert_eq!(config.overlay_key, "Alt + Space");
+        assert_eq!(config.window_title, "Path of Exile 2");
+        assert!(!config.restore_clipboard && !config.start_with_game);
+        let names: Vec<_> = config.problems.iter().map(|line| line.split(' ').next()).collect();
+        assert_eq!(
+            names,
+            [Some("shortcuts[1]:"), Some("restoreClipboard:"), Some("windowTitle")],
+            "{:?}",
+            config.problems
+        );
+        assert_eq!(HostConfig::try_from(json!({})).unwrap().problems.len(), 11);
+        // Defaults in place of all settings would turn off every hotkey
+        assert!(HostConfig::try_from(Value::Null).is_err());
+    }
 }

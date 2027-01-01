@@ -1,0 +1,253 @@
+{
+  "pageMessages": [
+    {
+      "name": "CLIENT->MAIN::save-config",
+      "payload": {
+        "contents": "{\"configVersion\":64}"
+      }
+    },
+    {
+      "name": "CLIENT->MAIN::update-host-config",
+      "payload": {
+        "shortcuts": [
+          {
+            "shortcut": "Alt + 0",
+            "keepModKeys": true,
+            "action": {
+              "type": "toggle-overlay"
+            }
+          },
+          {
+            "shortcut": "Alt + 1",
+            "keepModKeys": true,
+            "action": {
+              "type": "copy-item",
+              "target": "price-check",
+              "focusOverlay": true
+            }
+          },
+          {
+            "shortcut": "Alt + 2",
+            "keepModKeys": true,
+            "action": {
+              "type": "trigger-event",
+              "target": "read-screen"
+            }
+          },
+          {
+            "shortcut": "Alt + 3",
+            "keepModKeys": true,
+            "action": {
+              "type": "stash-search",
+              "text": "\"T15\""
+            }
+          },
+          {
+            "shortcut": "Alt + 4",
+            "keepModKeys": true,
+            "action": {
+              "type": "paste-in-chat",
+              "text": "/hideout",
+              "send": true
+            }
+          }
+        ],
+        "controllerActions": [
+          {
+            "buttons": [
+              4,
+              5
+            ],
+            "action": {
+              "type": "toggle-overlay"
+            }
+          }
+        ],
+        "restoreClipboard": true,
+        "clientLog": "/logs/Client.txt",
+        "gameConfig": "/config/poe2_production_Config.ini",
+        "stashScroll": true,
+        "overlayKey": "Alt + Space",
+        "logKeys": true,
+        "windowTitle": "Path of Exile 2 (window)",
+        "readClientLog": true,
+        "libraryAlpha": true,
+        "libraryOutputPath": "/library",
+        "initialDelay": 48,
+        "alwaysShowOverlay": true,
+        "hideOverlayOnBlur": true,
+        "stashCapture": true,
+        "expeditionPrices": true,
+        "language": "en",
+        "startWithGame": true
+      }
+    },
+    {
+      "name": "CLIENT->MAIN::used-recently",
+      "payload": {
+        "isOverlay": true
+      }
+    },
+    {
+      "name": "CLIENT->MAIN::user-action",
+      "payload": {
+        "action": "quit"
+      }
+    },
+    {
+      "name": "CLIENT->MAIN::user-action",
+      "payload": {
+        "action": "check-for-update"
+      }
+    },
+    {
+      "name": "CLIENT->MAIN::user-action",
+      "payload": {
+        "action": "update-and-restart"
+      }
+    },
+    {
+      "name": "CLIENT->MAIN::user-action",
+      "payload": {
+        "action": "stash-search",
+        "text": "\"T15\""
+      }
+    },
+    {
+      "name": "CLIENT->MAIN::log-entry",
+      "payload": {
+        "level": "warn",
+        "message": "No league list"
+      }
+    },
+    {
+      "name": "CLIENT->MAIN::write-data",
+      "payload": {
+        "action": "log-item",
+        "text": "a,b"
+      }
+    },
+    {
+      "name": "CLIENT->MAIN::write-data",
+      "payload": {
+        "action": "session",
+        "start": true,
+        "name": "first",
+        "header": "a,b"
+      }
+    },
+    {
+      "name": "CLIENT->MAIN::write-data",
+      "payload": {
+        "action": "session",
+        "start": false
+      }
+    },
+    {
+      "name": "CLIENT->MAIN::write-data",
+      "payload": {
+        "action": "client-log-event",
+        "data": {
+          "type": "game-start",
+          "ts": 1765544490000,
+          "ms": 1004484500
+        }
+      }
+    },
+    {
+      "name": "OVERLAY->MAIN::focus-game"
+    },
+    {
+      "name": "OVERLAY->MAIN::focus-overlay",
+      "payload": {
+        "byController": true
+      }
+    },
+    {
+      "name": "OVERLAY->MAIN::render-state",
+      "payload": {
+        "shouldShow": true
+      }
+    },
+    {
+      "name": "OVERLAY->MAIN::track-area",
+      "payload": {
+        "holdKey": "Ctrl",
+        "closeThreshold": 40,
+        "from": {
+          "x": 1,
+          "y": 2
+        },
+        "area": {
+          "x": 3,
+          "y": 4,
+          "width": 460,
+          "height": 1080
+        },
+        "dpr": 2
+      }
+    },
+    {
+      "name": "OVERLAY->MAIN::controller-press",
+      "payload": {
+        "buttons": [
+          4,
+          5
+        ]
+      }
+    },
+    {
+      "name": "OVERLAY->MAIN::read-text",
+      "payload": {
+        "id": 1,
+        "image": "iVBORw0KGgo="
+      }
+    },
+    {
+      "name": "OVERLAY->MAIN::reading-shown",
+      "payload": {
+        "buttons": [
+          {
+            "id": "open-prices",
+            "x": 1,
+            "y": 2,
+            "width": 30,
+            "height": 40
+          }
+        ],
+        "closeOnClick": true,
+        "closeOnWheel": "ctrl"
+      }
+    },
+    {
+      "name": "OVERLAY->MAIN::copy-item",
+      "payload": {
+        "id": "1",
+        "at": {
+          "x": 1,
+          "y": 2
+        }
+      }
+    }
+  ],
+  "hostState": {
+    "contents": "{\"configVersion\":64}",
+    "configProblem": null,
+    "version": "0.27.7",
+    "updater": {
+      "state": "initial"
+    }
+  },
+  "configProblems": [
+    {
+      "reason": "unreadable",
+      "file": "/data/config.json",
+      "message": "permission denied"
+    },
+    {
+      "reason": "not-json",
+      "file": "/data/config.json",
+      "backup": "/data/config-broken-1.json"
+    }
+  ]
+}

@@ -167,10 +167,17 @@ Every `MAIN->CLIENT::` and `MAIN->OVERLAY::` message not marked otherwise is sen
   not expose the socket's state.
 - A message crosses as JSON text, so a payload holds only values that survive `JSON.stringify()`. `item` in
   `item-text` is set only through `selfDispatch()`, which does not serialize, to pass an already parsed item.
-- Neither end checks a payload, except main's `CLIENT->MAIN::log-entry` handler, which writes the page's text to
-  its log. `server.ts` ignores and logs a message that is not JSON, has no string `name` or names an event main has
+- Neither main nor the page checks a payload, except main's `CLIENT->MAIN::log-entry` handler, which writes the
+  page's text to its log. `server.ts` ignores and logs a message that is not JSON, has no string `name` or names an event main has
   no handler for, and logs a handler that throws; `IPC.ts` passes the untyped result of `JSON.parse()` to
   `selfDispatch()`. main serves the renderer files it was packaged with, so both ends come from one build.
+- `host/` reads each message of the page into `PageEvent` in `host/src/messages.rs`, where `LeftOut` lists the ones it
+  does not handle. An unknown name or a missing field that it uses is an `error [Page]` line in the log, and the message has no
+  effect. In `HostConfig` only the setting or the hotkey that it cannot read is left out, with an `error [Config]` line.
+- A message from the page, a `ShortcutAction`, `HostConfig`, `HostState` or `ConfigProblem` that changes also changes
+  its example in `renderer/specs/web/host-contract.test.ts`, whose types make `tsc` fail until it does.
+  `npx vitest run host-contract -u` in `renderer/` then writes `host/src/contract.json`, which the tests of `host/`
+  read. The messages from the host to the page have no example there.
 - A new `HostConfig` field is set in `getConfigForHost()` and in the expected payload of
   `renderer/specs/web/host-config.test.ts`, whose types make `tsc` fail until it is, and is read in
   `passHostConfig()`. A new switch also goes into `SWITCHES` in `main/specs/host-config.test.ts`, whose type makes
@@ -191,7 +198,9 @@ the renderer in `IPC.ts`, `Config.ts`, `client-log/`, `LoadingAnimation.vue`, `H
 `main/specs/renderer-log.test.ts` sends `log-entry` payloads, valid and not, through a fake server and reads main's
 log. In `renderer/specs/web/`, `prices-selection.test.ts`, `leagues.test.ts`, `trade-data.test.ts`,
 `client-log.test.ts`, `config-upgrade.test.ts` and `price-check/trade/rate-limits.test.ts` read the `log-entry` each
-sender sends. The type
+sender sends. `host-contract.test.ts` there compares its examples with `host/src/contract.json`, and `cargo test` in
+`host/` reads that file with the types of the Rust program: each message, each field that it uses, and the
+fields of `HostState` and `ConfigProblem`. The type
 checks are `npm run build` in `main/` and `npm run check-types` in `renderer/`, and a change under `ipc/` runs
 both pre-commit type check hooks. It also runs `lint-fix-ipc`, which runs ESLint with main's config, and
 `format-ipc`, which runs Prettier with the `.prettierrc` that main and the renderer share. Both run from the repo

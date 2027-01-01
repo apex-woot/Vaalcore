@@ -290,6 +290,7 @@ pub fn store_upload(folder: &Path, contents: &[u8], extension: &str) -> io::Resu
 #[cfg(test)]
 pub mod tests {
     use super::*;
+    use crate::messages::tests::{contract, field_names};
 
     pub fn temporary_folder() -> PathBuf {
         static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
@@ -347,6 +348,24 @@ pub mod tests {
         assert_eq!(store.load().1["reason"], "unreadable");
         assert!(store.save("{}").is_err());
         assert!(store.file.is_dir());
+    }
+
+    #[test]
+    fn names_a_config_problem_as_the_page_expects() {
+        let folder = temporary_folder();
+        let mut store = ConfigStore::new(&folder);
+        fs::create_dir_all(&store.file).unwrap();
+        let unreadable = store.load().1;
+        fs::remove_dir(&store.file).unwrap();
+        fs::write(&store.file, "broken").unwrap();
+        let broken = store.load().1;
+
+        for (problem, example) in
+            [unreadable, broken].iter().zip(contract()["configProblems"].as_array().unwrap())
+        {
+            assert_eq!(problem["reason"], example["reason"]);
+            assert_eq!(field_names(problem), field_names(example));
+        }
     }
 
     #[test]

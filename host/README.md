@@ -30,6 +30,9 @@ The app finds the log and the config of the Mac game by itself.
 "Settings..." in the menu of the icon opens all settings, also without the game.
 The page "Config file" there edits `config.json` as text, for values without a control.
 
+A setting or a hotkey that the app cannot read is left out, and the rest works. The log names it in an `error [Config]`
+line.
+
 ## Start the game with Boost
 
 On a Mac, "Start Path of Exile 2 with Boost" in the menu of the icon starts the game with PoE2 Mac Boost, for more
@@ -80,6 +83,9 @@ On Linux the overlay needs X11 or XWayland, in which the game runs too.
 
 - `src/app.rs` connects everything on one thread, and `src/overlay.rs` decides who has the input.
 - `src/page.rs` answers the page's requests without a local server, and `src/bridge.js` gives the page its socket.
+- `src/messages.rs` reads the messages of the page. `src/contract.json` has an example of each one. The page's test
+  `renderer/specs/web/host-contract.test.ts` writes it, and the tests here read it
+  ([ipc.md](../docs/dev/modules/ipc.md#invariants)).
 - `src/assistant.rs` starts the AI program and reads its answer.
 - `package.sh` builds the launcher and the library of `../boost` into the Mac app, and `src/menu.rs` shows the menu item
   only when the launcher is there. A run without a bundle does not have it.
