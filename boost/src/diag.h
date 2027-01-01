@@ -33,9 +33,15 @@ static inline void diag_pass(MTLRenderPassDescriptor *d) {
 // The game's Metal objects that should go away soon after use. Call diag_made when the game gets one, with the address it
 // called from, and diag_used when it is done with (a command buffer: committed). Those that stay are logged by where they
 // were made. About 1 us each.
-typedef enum { MADE_CB, MADE_BLIT, MADE_DRAWABLE, MADE_KINDS } diag_kind_t;
+typedef enum { MADE_CB, MADE_BLIT, MADE_DRAWABLE, MADE_OWN, MADE_KINDS } diag_kind_t;
 void diag_made(id made, diag_kind_t kind, void *caller);
 void diag_used(id made);
+// Call when boost makes an encoder for itself: only during a sample, because it makes many.
+static inline void diag_own(id made) {
+    if (!atomic_load_explicit(&diag_sampling, memory_order_relaxed)) return;
+    diag_made(made, MADE_OWN, __builtin_return_address(0));
+    diag_used(made);
+}
 
 // Call on the main queue after launch, enabled or not: logs the Mac, GPU, displays, game version and settings, and
 // boost's switches, and starts watching for changes. With on (boost enabled), also logs a health line every 5 minutes

@@ -1,12 +1,15 @@
 // Memory trim (src/pool.cpp) on a pool of the game's layout, handled as the game's code does. No game; the last test uses the GPU.
 #import <Metal/Metal.h>
 #include <time.h>
-static unsigned long long clock_ns = 1000000000;
-#define clock_gettime_nsec_np(c) (clock_ns)
+#include <atomic>
+static std::atomic<unsigned long long> clock_ns{1000000000};
+#define clock_gettime_nsec_np(c) (clock_ns.load())
+#define objc_retain buffer_retain
 #define HOLD_NS 100000000ll
 #define MATCH_NS 50000000ll
 #include "../src/pool.cpp"
 #undef clock_gettime_nsec_np
+#undef objc_retain
 #include <stdarg.h>
 #include <stdlib.h>
 #include <unistd.h>
@@ -15,8 +18,8 @@ static unsigned long long clock_ns = 1000000000;
 static int failures;
 static char line[1200];
 static std::atomic<int> lines;
-static std::shared_ptr<pool_t> *watch;  // held: its owners when the last line was logged
-static long held;
+static std::shared_ptr<pool_t> *watch;  // owners: how many it had when the last line was logged
+static long owners;
 #define CHECK(c) do { if (!(c)) { printf("  FAIL %s:%d %s\n       %s\n", __FILE__, __LINE__, #c, line); failures++; } } while (0)
 void boost_log(const char *fmt, ...) {
     va_list ap;
@@ -24,16 +27,26 @@ void boost_log(const char *fmt, ...) {
     vsnprintf(line, sizeof line, fmt, ap);
     va_end(ap);
     lines++;
-    if (watch) held = watch->use_count();
+    if (watch) owners = watch->use_count();
 }
 
 static const size_t MB = 1 << 20;
 static std::atomic<long> live;  // buffers that exist
-struct buffer_t { std::atomic<bool> in_use{false}, dead{false}; };
+struct buffer_t { std::atomic<int> refs{1}; std::atomic<bool> in_use{false}, dead{false}; };
+static std::atomic<bool> of_metal;  // the buffers are Metal's
+extern "C" void *buffer_retain(void *b) {
+    if (of_metal) return (void *)[(id)b retain];
+    ((buffer_t *)b)->refs++;
+    return b;
+}
+static page_t wrap(buffer_t *b, size_t length, size_t options) {  // as CreateBuffer, 0x1035fc870: what holds b's reference lets go of it at its end
+    return {std::shared_ptr<void>(b, [](buffer_t *x) { if (!--x->refs) x->dead = true, live--; }), NULL, length, options};  // b leaks: read after it is dead
+}
 static page_t make(size_t length, size_t options) {
     live++;
-    return {std::shared_ptr<void>(new buffer_t, [](buffer_t *b) { b->dead = true; live--; }), NULL, length, options};  // b leaks: read after it is dead
+    return wrap(new buffer_t, length, options);
 }
+static void *ask(size_t length, size_t options = 0) { return pool_take(length, options, game + PAGE_MADE_AT); }
 template <class T> static uintptr_t *words(T &v) { return (uintptr_t *)(void *)&v; }
 // The renderer, its pool and arenas.
 struct game_t {
@@ -49,9 +62,15 @@ struct game_t {
         page_vtable = *(uintptr_t *)words(one.buffer)[1];
         r->pool = &pool, r->arenas[0] = &arena;
         renderer = &global, on = true;
-        lines = 0, line[0] = 0, n_stayed = 0;
+        lines = 0, line[0] = 0, given = 0;
     }
-    ~game_t() { on = false; at->free.clear(); at->blocks.clear(); settle(0); }
+    ~game_t() {
+        on = false;
+        at->free.clear(), at->blocks.clear();
+        while (n_held) held[--n_held].page.reset();
+        settle(0), released();
+    }
+    void released() { for (int i = 0; i < 400 && waiting; i++) usleep(5000); }
     void settle(long want) { for (int i = 0; i < 400 && live != want; i++) usleep(5000); }  // the release comes later, on another thread
     void add(int n, size_t length = 16 * MB, size_t options = 0) { while (n--) at->free.push_back(make(length, options)); }
     page_t take(size_t length, size_t options = 0) {  // 0x1035fbf84: the first that fits, else a new one
@@ -60,7 +79,9 @@ struct game_t {
         for (auto x = at->free.begin(); x != at->free.end(); ++x)
             if (x->options == options && x->length >= length) { got = std::move(*x); at->free.erase(x); break; }
         pthread_mutex_unlock(&at->free_lock);
-        return got.buffer ? got : make(length, options);
+        if (got.buffer) return got;
+        void *const b = ask(length, options);
+        return b ? wrap((buffer_t *)b, length, options) : make(length, options);
     }
     void put_back(page_t p) {  // 0x1035fcd7c: at the end
         pthread_mutex_lock(&at->free_lock);
@@ -70,96 +91,205 @@ struct game_t {
     void window() { for (int i = 0; i < 11; i++) clock_ns += 1000000000, tick(); }
 };
 static void fresh_window() { clock_ns += 2 * WINDOW_NS; }
+static void pass(int seconds) { clock_ns += seconds * 1000000000ull; }
 
-static void idle_pages_go() {
+// No upload page stays on the list: boost holds 8 of the usual size, and lets go of the rest and of larger ones.
+static void pages_leave_the_list() {
     game_t g;
-    g.add(1, 1 * MB), g.add(14), g.add(1, 72 * MB), g.add(2, 16 * MB, 32);  // 14 upload pages and 4 other buffers
-    std::weak_ptr<void> first = g.at->free[1].buffer, large = g.at->free[15].buffer, seventh = g.at->free[7].buffer;
-    tick();  // the window begins
-    for (int i = 0; i < 9; i++) clock_ns += 1000000000, tick();
-    CHECK(g.at->free.size() == 18);  // not before its end
-    clock_ns += 1000000000, tick();
-    CHECK(g.at->free.size() == 12);
+    g.add(1, 1 * MB), g.add(14), g.add(1, 72 * MB), g.add(2, 16 * MB, 32);  // 15 upload pages and 3 other buffers
+    std::weak_ptr<void> eighth = g.at->free[8].buffer, ninth = g.at->free[9].buffer, large = g.at->free[15].buffer;
+    tick();
+    CHECK(g.at->free.size() == 3 && n_held == 8 && g.at->free[0].length == 1 * MB && g.at->free[2].options == 32);
     usleep(10000);
-    CHECK(live == 18);  // not yet: the GPU may still use them
-    g.settle(12);
-    CHECK(live == 12 && first.expired() && !large.expired() && !seventh.expired());
-    CHECK(g.at->free[0].length == 1 * MB && g.at->free[10].options == 32 && g.at->free[11].options == 32);
+    CHECK(live == 18 && waiting == 168 * MB);  // not yet: the GPU may still use them
+    g.settle(11), g.released();
+    CHECK(live == 11 && !waiting && !eighth.expired() && ninth.expired() && large.expired());
     pool_made(16 * MB, 0), pool_made(40 * MB, 0), pool_made(1 * MB, 0), pool_made(1024, 0), pool_made(16 * MB, 32);
-    g.window(), g.window();
-    CHECK(g.at->free.size() == 12 && on);  // the 8 kept ones stay
+    g.window();
+    CHECK(g.at->free.size() == 3 && n_held == 8 && on);
     pool_log();
-    CHECK(strstr(line, "free: 9 of 16 MB or more 200 MB, 1 smaller 1 MB, 2 with other options 32 MB; since the last line 6 buffers 96 MB let go, 2 made of 16 MB or more, 1 smaller; blocks: none; arenas: 2 for uniforms, 0 for arguments"));
+    CHECK(strstr(line, "free: 0 of 16 MB or more 0 MB, 1 smaller 1 MB, 2 with other options 32 MB; boost holds 8 pages 128 MB; since the last line 0 pages given back to the game, "
+                       "7 buffers 168 MB let go, 2 made of 16 MB or more, 1 smaller; blocks: none; arenas: 2 for uniforms, 0 for arguments"));
     lines = 0;
     pool_log();
     CHECK(!lines);  // not looked at since
+    page_t p = wrap((buffer_t *)ask(16 * MB), 16 * MB, 0);
     g.window(), pool_log();
-    CHECK(strstr(line, "0 buffers 0 MB let go, 0 made of 16 MB or more, 0 smaller"));
-    printf("  ok   idle_pages_go\n");
+    CHECK(strstr(line, "boost holds 7 pages 112 MB; since the last line 1 pages given back to the game, 0 buffers 0 MB let go, 0 made of 16 MB or more, 0 smaller"));
+    printf("  ok   pages_leave_the_list\n");
 }
-static void at_most_8_a_window() {
+// A held page goes only to the call that makes a buffer for the pool, for a whole page with options 0, and has one owner then.
+static void only_a_whole_page_is_given() {
     game_t g;
-    fresh_window();
-    g.add(30);
+    g.add(3);
+    buffer_t *const last = (buffer_t *)g.at->free[2].buffer.get();
     tick();
-    const size_t before = g.at->free.size();
-    g.window();
-    CHECK(before - g.at->free.size() == 8);
-    g.window(), g.window(), g.window();
-    CHECK(g.at->free.size() == KEPT);
-    printf("  ok   at_most_8_a_window\n");
+    CHECK(n_held == 3 && g.at->free.empty());
+    CHECK(!ask(16 * MB - 1) && !ask(16 * MB + 1) && !ask(200 << 10) && !ask(32 * MB) && !ask(0));
+    CHECK(!ask(16 * MB, 32) && !ask(16 * MB, 1));
+    CHECK(!pool_take(16 * MB, 0, game + 0x3630e50) && !pool_take(16 * MB, 0, NULL));  // the textures the CPU reads may count on zeros
+    CHECK(n_held == 3 && live == 3);
+    page_t small = g.take(200 << 10);
+    CHECK(small.length == 200 << 10 && n_held == 3 && live == 4);  // a mesh gets its own small buffer, and no page
+    g.add(1, 65 * MB), tick();
+    small = g.take(200 << 10);
+    CHECK(small.length == 200 << 10 && g.at->free.empty() && n_held == 3);  // nor a larger one
+    g.settle(4), g.released();
+    page_t p = g.take(16 * MB);
+    CHECK(p.buffer.get() == last && last->refs == 1 && p.buffer.use_count() == 1 && n_held == 2 && live == 4);
+    g.put_back(std::move(p));
+    tick();
+    CHECK(n_held == 3 && g.at->free.empty() && !last->dead);
+    page_t all[3];
+    for (page_t &x : all) x = g.take(16 * MB);
+    CHECK(!n_held && live == 4 && all[0].buffer != all[1].buffer && all[1].buffer != all[2].buffer && all[0].buffer != all[2].buffer);
+    CHECK(!ask(16 * MB));
+    printf("  ok   only_a_whole_page_is_given\n");
+}
+static void waiting_bytes_have_a_limit() {
+    game_t g;
+    g.add(40);
+    for (int i = 0; i < 10; i++) {
+        const size_t before = g.at->free.size();
+        tick();
+        CHECK(before - g.at->free.size() <= (i ? AT_ONCE : AT_ONCE + HELD) && waiting <= WAITING);
+    }
+    CHECK(g.at->free.size() == 16 && n_held == 8 && waiting == 256 * MB && live == 40);  // these wait on the list, where the game still finds them
+    page_t p = g.take(16 * MB);
+    CHECK(live == 40 && n_held == 8);
+    g.put_back(std::move(p));
+    g.settle(24), g.released();
+    tick(), tick(), tick();
+    CHECK(g.at->free.empty() && waiting == 256 * MB);
+    g.settle(8), g.released();
+    CHECK(live == 8);
+    g.add(1, 300 * MB);  // more than the limit, so it goes alone
+    tick();
+    CHECK(g.at->free.empty() && n_held == 8 && waiting == 300 * MB);
+    g.add(1), g.add(1, 300 * MB), g.add(1, 8 * MB);
+    tick(), tick();
+    CHECK(g.at->free.size() == 3);
+    g.released(), tick();
+    CHECK(g.at->free.size() == 2 && waiting == 16 * MB);  // the large one waits for its turn, and holds up no other
+    g.released(), tick();
+    CHECK(g.at->free.size() == 1 && g.at->free[0].length == 8 * MB && waiting == 300 * MB);
+    printf("  ok   waiting_bytes_have_a_limit\n");
 }
 static void used_pages_stay() {
     game_t g;
-    g.window();
-    g.add(12);
-    for (int i = 0; i < 40; i++) {  // now and then the game needs 9 of the 12: 3 are left, less than are kept
-        page_t p[9];
+    g.add(6);
+    for (int i = 0; i < 100; i++) {  // now and then the game needs all 6
+        page_t p[6];
         if (i % 5 == 0) for (page_t &x : p) x = g.take(16 * MB);
         tick();
         if (i % 5 == 0) for (page_t &x : p) g.put_back(std::move(x));
-        clock_ns += 1000000000, tick();
+        pass(1), tick();
     }
-    CHECK(g.at->free.size() == 12 && live == 12);
+    CHECK(n_held == 6 && live == 6 && given == 114);
     printf("  ok   used_pages_stay\n");
 }
-// By how long each itself stayed: the largest first, never one in use, a tiny one or one with other options.
+// The one that came last goes first, so the others stay unused when the game needs one at a time.
+static void unused_held_pages_go() {
+    game_t g;
+    g.add(4);
+    auto play = [&](int seconds) {
+        for (int i = 0; i < seconds; i++) {
+            page_t p = g.take(16 * MB);
+            pass(1), tick();
+            g.put_back(std::move(p)), tick();
+        }
+    };
+    tick(), play(59);
+    CHECK(n_held == 4);
+    play(12);
+    CHECK(n_held == 1 && waiting == 48 * MB);
+    g.settle(1);
+    play(120);
+    CHECK(n_held == 1 && live == 1);
+    for (int i = 0; i < 7; i++) g.window();
+    g.settle(0);
+    CHECK(!n_held && !live && on);
+    printf("  ok   unused_held_pages_go\n");
+}
+// None of these waits: a wait would stop this test for good.
+static void never_waits_for_a_lock() {
+    game_t g;
+    g.add(3);
+    pthread_mutex_lock(&g.at->free_lock);
+    tick();
+    pthread_mutex_unlock(&g.at->free_lock);
+    CHECK(g.at->free.size() == 3 && !n_held);
+    os_unfair_lock_lock(&look_lk);  // another thread looks
+    tick();
+    os_unfair_lock_unlock(&look_lk);
+    CHECK(g.at->free.size() == 3 && !n_held);
+    os_unfair_lock_lock(&held_lk);  // another thread takes one
+    tick(), fresh_window(), tick();
+    os_unfair_lock_unlock(&held_lk);
+    CHECK(g.at->free.size() == 3 && !n_held);
+    tick();
+    CHECK(g.at->free.empty() && n_held == 3);
+    os_unfair_lock_lock(&held_lk);
+    CHECK(!ask(16 * MB));
+    os_unfair_lock_unlock(&held_lk);
+    pthread_mutex_lock(&g.at->free_lock);  // the page is given whatever the list does
+    page_t p = wrap((buffer_t *)ask(16 * MB), 16 * MB, 0);
+    pthread_mutex_unlock(&g.at->free_lock);
+    CHECK(p.buffer && n_held == 2 && on && !lines);
+    printf("  ok   never_waits_for_a_lock\n");
+}
+// The game makes a new pool after it lost its GPU.
+static void new_pool_gets_no_old_pages() {
+    game_t g;
+    g.add(3);
+    tick();
+    CHECK(n_held == 3);
+    game_t h;
+    tick();
+    CHECK(!n_held && waiting == 48 * MB);
+    g.settle(0);
+    CHECK(!live);
+    printf("  ok   new_pool_gets_no_old_pages\n");
+}
+// By how long each itself stayed: the largest first, never one in use or a tiny one.
 static void idle_buffers_go() {
     game_t g;
-    g.window();
-    g.add(5, 2 * MB), g.add(3, 40 * MB), g.add(1, 72 * MB), g.add(15, 2 * MB), g.add(5, 32 << 10), g.add(1, 48 * MB, 32);
+    g.window(), pass(3);
+    g.add(5, 2 * MB), g.add(3, 12 * MB), g.add(1, 15 * MB), g.add(45, 2 * MB), g.add(5, 32 << 10), g.add(1, 48 * MB, 32);
     std::weak_ptr<void> used = g.at->free[8].buffer;
-    auto play = [&](int seconds) {  // the game uses the one of 72 MB all the time
+    auto play = [&](int seconds) {  // the game uses the one of 15 MB all the time
         for (int i = 0; i < seconds; i++) {
-            page_t p = g.take(72 * MB);
+            page_t p = g.take(15 * MB);
             tick();
             g.put_back(std::move(p));
             clock_ns += 1000000000, tick();
         }
     };
     play(59);
-    CHECK(g.at->free.size() == 30);
+    CHECK(g.at->free.size() == 60);
     play(11);
-    CHECK(g.at->free.size() == 22);
-    for (const page_t &x : g.at->free) CHECK(x.length != 40 * MB);
+    CHECK(g.at->free.size() == 52);
+    for (const page_t &x : g.at->free) CHECK(x.length != 12 * MB && !x.options);
     play(60);
-    CHECK(g.at->free.size() == 7 && !used.expired());  // that one, the tiny ones and the private one
-    g.settle(7);
-    CHECK(on && live == 7);
+    CHECK(g.at->free.size() == 31 && !used.expired());  // that one, the tiny ones, and 25 of 2 MB as the reserve
+    g.settle(31);
+    CHECK(on && live == 31);
     printf("  ok   idle_buffers_go\n");
 }
+// 64 MB stay of those up to a page with options 0. Others don't count, and go though that is all there is.
 static void reserve_stays() {
     game_t g;
-    g.add(50, 2 * MB);
-    for (int i = 0; i < 20; i++) g.window();
-    CHECK(g.at->free.size() == 32);
+    g.add(50, 2 * MB), g.add(1, 79 * MB), g.add(4, 32 * MB, 32), g.add(1, 1 * MB, 32), g.add(1, 32 << 10, 32);
+    for (int i = 0; i < 20; i++) g.window(), g.released();
+    CHECK(g.at->free.size() == 33 && g.at->free[32].length == 32 << 10);
+    for (const page_t &x : g.at->free) CHECK(x.length <= 2 * MB && (!x.options || x.length < SMALLEST));
     printf("  ok   reserve_stays\n");
 }
 // Taken and put back between two looks: seen by the order of the list.
 static void quick_use_counts() {
     game_t g;
-    g.add(6, 20 * MB);
-    for (int i = 0; i < 120; i++) g.put_back(g.take(20 * MB)), clock_ns += 1000000000, tick();
+    g.add(6, 15 * MB);
+    for (int i = 0; i < 120; i++) g.put_back(g.take(15 * MB)), clock_ns += 1000000000, tick();
     CHECK(g.at->free.size() == 6);
     printf("  ok   quick_use_counts\n");
 }
@@ -169,9 +299,9 @@ static void nothing_released_at_exit(const char *self) {
     leaving = true;
     g.window(), g.window(), g.window();
     usleep(HOLD_NS / 500);
-    CHECK(g.at->free.size() == 8 && live == 20);
+    CHECK(g.at->free.empty() && n_held == 8 && live == 20);
     leaving = false;
-    live = (long)g.at->free.size();  // the others stay for good
+    live = n_held, waiting = 0;  // the others stay for good
     char run[1100];
     snprintf(run, sizeof run, "'%s' exit", self);
     CHECK(system(run) == 0);
@@ -179,13 +309,23 @@ static void nothing_released_at_exit(const char *self) {
 }
 static void other_owner_keeps_its_page() {
     game_t g;
-    g.window();
+    g.add(2);
+    tick();
+    CHECK(n_held == 2);
     g.add(20);
     std::shared_ptr<void> mine = g.at->free[15].buffer;  // a free page has no other owner: this isn't the list boost knows
-    g.window(), g.window();
+    tick();
     CHECK(!on && lines == 1 && strstr(line, "a free buffer isn't as expected") && g.at->free.size() == 20);
-    usleep(HOLD_NS / 500);  // until after a release
-    CHECK(mine.use_count() == 2 && live == 20);
+    CHECK(!n_held && waiting == 32 * MB);  // it holds none any more either
+    g.released(), g.window();
+    CHECK(mine.use_count() == 2 && live == 20 && g.at->free.size() == 20);
+    {
+        game_t h;
+        h.add(3, 2 * MB);
+        std::shared_ptr<void> other = h.at->free[1].buffer;  // one that is no page: seen when the idle ones are looked for
+        h.window();
+        CHECK(!on && lines == 1 && strstr(line, "a free buffer isn't as expected") && h.at->free.size() == 3);
+    }
     printf("  ok   other_owner_keeps_its_page\n");
 }
 // Boost is an owner of the pool while it looks at it, and not afterwards.
@@ -196,7 +336,7 @@ static void pool_held_while_looked_at() {
     memset(&g.at->free_lock, 0x55, sizeof g.at->free_lock);
     tick();
     watch = NULL;
-    CHECK(lines == 1 && held == 2 && g.pool.use_count() == 1);
+    CHECK(lines == 1 && owners == 2 && g.pool.use_count() == 1);
     pthread_mutex_init(&g.at->free_lock, NULL);
     printf("  ok   pool_held_while_looked_at\n");
 }
@@ -228,7 +368,7 @@ static void blocks_in_the_log() {
     g.window(), g.window();
     CHECK(lines == 1 && !blocks_on && on && strstr(line, "blocks left out of the log"));
     pool_log();
-    CHECK(strstr(line, "blocks: not read; arenas") && g.at->free.size() == 8);
+    CHECK(strstr(line, "blocks: not read; arenas") && g.at->free.empty() && n_held == 8);
     blocks_on = true;
     *(uintptr_t *)(void *)&g.at->blocks[4].ranges -= 8;  // no whole entries: not read, and doesn't add up
     g.window(), g.window();
@@ -306,11 +446,18 @@ static void other_build_stays_off() {
     pool_start(path);
     CHECK(!on && lines == 1 && !strcmp(line, "boost: memory trim off: it isn't made for game build ba7816bf8f01"));
     g.window(), g.window();
-    CHECK(g.at->free.size() == 20 && lines == 1);
+    CHECK(g.at->free.size() == 20 && lines == 1 && !n_held && !ask(16 * MB));
+    static unsigned long long counted = 123456789;  // the game's own count
+    char *const real = game;
+    game = (char *)&counted - ALLOCATED_AT;
+    unsigned long long bytes = 7;
+    CHECK(!pool_allocated(&bytes) && bytes == 7);
     pool_builds[0].sha256 = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";  // of "abc"
     lines = 0;
     pool_start(path);
     CHECK(on && lines == 1 && !strcmp(line, "boost: memory trim on"));
+    CHECK(pool_allocated(&bytes) && bytes == 123456789);
+    game = real;
     for (int i = 0; i < 400 && lines < 2; i++) usleep(5000);
     CHECK(lines == 2 && strstr(line, "no frame of the game matched in the first minute"));
     lines = 0, matched = true;
@@ -327,28 +474,28 @@ asm(".globl _commit_from\n.globl _commit_returns\n.p2align 2\n_commit_from: stp 
     "_commit_returns: ldp x29, x30, [sp], #16\n ret\n");
 static int commits;
 static void real_commit(id cb, SEL s) { (void)cb, (void)s; commits++; }
-static void runs_in_the_present_method_only() {
+static void runs_in_the_games_commits_only() {
     char *const real = game;
     o_commit = (IMP)real_commit;
     commits = 0;
-    const uintptr_t at[] = {0x35f58f8, 0x35f5cd4, 0x35f5dc8, 0x35f5e04, 0x35f58f4, 0x36298f8, 0};  // the last three are other places
-    for (int i = 0; i < 7; i++) {
+    const uintptr_t at[] = {0x3633c0c, 0x35f5074, 0x35f50ec, 0x35f58f8, 0x35f5cd4, 0x35f5dc8, 0x35f5e04, 0x35f58f4, 0x36298f8, 0};  // the last three are other places
+    for (int i = 0; i < 10; i++) {
         game_t g;
         game = commit_returns - at[i];
         g.at->self = NULL;  // a look at the pool turns the trim off
         matched = false;
         commit_from(nil, NULL, (IMP)h_commit);
-        CHECK(on == (i > 3) && matched == (i < 4) && commits == i + 1);
+        CHECK(on == (i > 6) && matched == (i < 7) && commits == i + 1);
     }
     {
         game_t g;
         on = false, g.at->self = NULL;
         game = commit_returns - at[0];
         commit_from(nil, NULL, (IMP)h_commit);
-        CHECK(!lines && commits == 8);
+        CHECK(!lines && commits == 11);
     }
     game = real;
-    printf("  ok   runs_in_the_present_method_only\n");
+    printf("  ok   runs_in_the_games_commits_only\n");
 }
 // Metal's own buffers: work that doesn't retain them still finds all of them, and the memory is free afterwards.
 static void real_buffers() {
@@ -375,11 +522,11 @@ static void real_buffers() {
                 [e copyFromBuffer:(id<MTLBuffer>)g.at->free[i].buffer.get() sourceOffset:0 toBuffer:to destinationOffset:i * 16 * MB size:16 * MB];
         [e endEncoding];
         const size_t full = d.currentAllocatedSize;
-        tick(), fresh_window();
+        void *const eighth = g.at->free[7].buffer.get();
         [cb commit];
-        tick();  // 8 go while the GPU reads them
+        tick();  // 8 go and boost holds 8 while the GPU reads them
         const bool busy = cb.status < MTLCommandBufferStatusCompleted;
-        CHECK(busy && g.at->free.size() == 8);
+        CHECK(busy && g.at->free.empty() && n_held == 8);
         [cb waitUntilCompleted];
         CHECK(gone == 0 && cb.status == MTLCommandBufferStatusCompleted && !cb.error);
         for (int i = 0; i < 400 && gone < 8; i++) usleep(5000);
@@ -391,6 +538,14 @@ static void real_buffers() {
         [e endEncoding];
         [check commit], [check waitUntilCompleted];
         for (int i = 0; i < N; i++) CHECK(((char *)back.contents)[i] == i + 1);
+        // One goes back to the game: the same buffer, with its one reference the caller's.
+        of_metal = true;
+        id<MTLBuffer> again = (id<MTLBuffer>)ask(16 * MB);
+        of_metal = false;
+        CHECK((void *)again == eighth && again.length == 16 * MB && again.device == d && ((char *)again.contents)[16 * MB - 1] == 8);
+        const size_t holding = d.currentAllocatedSize;
+        [again release];
+        CHECK(holding - d.currentAllocatedSize >= 16 * MB && n_held == 7);
         [to release], [back release], [q release];
         printf("  ok   real_buffers (GPU %.0f ms; %.0f MB, then %.0f MB)\n", (cb.GPUEndTime - cb.GPUStartTime) * 1e3, (full - before) / 1048576.0, (after - before) / 1048576.0);
     }
@@ -405,10 +560,11 @@ static void game_threads_at_the_same_time() {
         while (!done) {
             page_t p[24];
             const int n = 1 + rand_r(&seed) % 24;
+            tick();  // another look at the same time as the one below
             for (int i = 0; i < n; i++) {
-                p[i] = g.take(16 * MB);
+                p[i] = g.take(i % 4 ? 16 * MB : 200 << 10);
                 buffer_t *b = (buffer_t *)p[i].buffer.get();
-                if (b->in_use.exchange(true) || b->dead) wrong++;  // handed out twice, or released
+                if (b->in_use.exchange(true) || b->dead || b->refs != 1) wrong++;  // handed out twice, or released
             }
             taken += n;
             for (int i = 0; i < n; i++) {
@@ -423,22 +579,23 @@ static void game_threads_at_the_same_time() {
     for (int i = 0; i < 300000; i++) {
         clock_ns += WINDOW_NS / 3, tick();
         if (i % 1000 == 0) usleep(100);
+        if (waiting > WAITING) wrong++;
     }
     done = true;
     a.join(), b.join();
     tick(), fresh_window(), tick();
     pool_log();
-    unsigned long gone = 0;
-    CHECK(sscanf(strstr(line, "last line ") ?: "", "last line %lu buffers", &gone) == 1 && gone > 0);
-    g.settle((long)g.at->free.size());
-    CHECK(!wrong && on && taken > 1000 && live == (long)g.at->free.size());
+    unsigned long again = 0, gone = 0;
+    CHECK(sscanf(strstr(line, "last line ") ?: "", "last line %lu pages given back to the game, %lu buffers", &again, &gone) == 2 && gone > 0 && again > 0);
+    g.settle((long)g.at->free.size() + n_held);
+    CHECK(!wrong && on && taken > 1000 && live == (long)g.at->free.size() + n_held);
     for (const page_t &x : g.at->free) CHECK(x.buffer.use_count() == 1 && !((buffer_t *)x.buffer.get())->dead);
-    printf("  ok   game_threads_at_the_same_time (%ld taken, %lu let go)\n", taken.load(), gone);
+    printf("  ok   game_threads_at_the_same_time (%ld taken, %lu given back, %lu let go)\n", taken.load(), again, gone);
 }
 #ifdef BENCH
 static void bench() {
     game_t g;
-    g.add(70), g.add(200, 2 * MB);
+    g.add(300, 1 * MB), g.add(600, 2 * MB);
     for (int i = 0; i < 63; i++) {  // as many blocks as the game had, each with 100 free parts
         page_t p = make(32 * MB, 32);
         g.at->blocks.push_back({p.buffer, NULL, p.length, p.options, std::vector<range_t>(100, {0, 1024}), 32 * MB - 100 * 1024});
@@ -455,7 +612,7 @@ static void bench() {
         const unsigned long long d = clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - a;
         sum += d, worst = std::max(worst, d);
     }
-    printf("  270 free buffers, 63 blocks: %.0f ns a tick; at a window's end %.1f us, worst %.1f us\n", (t1 - t0) / 1e6, sum / 1e6, worst / 1e3);
+    printf("  900 free buffers, 63 blocks: %.0f ns a tick; at a window's end %.1f us, worst %.1f us\n", (t1 - t0) / 1e6, sum / 1e6, worst / 1e3);
 }
 #endif
 
@@ -467,9 +624,13 @@ int main(int argc, char **argv) {
         pool_start("/dev/null");
         exit(2);
     }
-    idle_pages_go();
-    at_most_8_a_window();
+    pages_leave_the_list();
+    only_a_whole_page_is_given();
+    waiting_bytes_have_a_limit();
     used_pages_stay();
+    unused_held_pages_go();
+    never_waits_for_a_lock();
+    new_pool_gets_no_old_pages();
     idle_buffers_go();
     reserve_stays();
     quick_use_counts();
@@ -481,7 +642,7 @@ int main(int argc, char **argv) {
     waits_for_the_pool();
     other_build_stays_off();
     game_threads_at_the_same_time();
-    runs_in_the_present_method_only();
+    runs_in_the_games_commits_only();
     real_buffers();
 #ifdef BENCH
     bench();

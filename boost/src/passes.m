@@ -185,13 +185,15 @@ static void flush_for(BoostSplit *st, _Atomic unsigned long *cut) {
 }
 static void split(id cb, BoostSplit *st) {
     flush(st);
-    id<MTLCommandBuffer> next = ((id (*)(id, SEL))ORIG(o_cb))([(id<MTLCommandBuffer>)cb commandQueue], @selector(commandBuffer));
+    // In a pool, as in h_cb: the game opens a pass and draws in calls of its own, and its pool for the one is gone in the other.
+    id<MTLCommandBuffer> next;
+    @autoreleasepool { next = ((id (*)(id, SEL))ORIG(o_cb))([(id<MTLCommandBuffer>)cb commandQueue], @selector(commandBuffer)); }
     if (!next) return;
     IMP use = ORIG(o_use_res1);
     if (use)
         for (id set in st->residency) ((void (*)(id, SEL, id))use)(next, @selector(useResidencySet:), set);
     if (st->cur) {
-        if (!st->parts) st->parts = [NSMutableArray array];
+        if (!st->parts) st->parts = [NSMutableArray new];  // all of these with new: array would leave them to the caller's pool
         [st->parts addObject:st->cur];
     }
     st->cur = next;
@@ -404,7 +406,10 @@ static bool p2c_set_bytes(BoostPassProxy *p, bool vertex, const void *src, NSUIn
     }
     count_pass(cb, st);
     diag_pass(d);
-    real = ((id (*)(id, SEL, id))ORIG(o_rend))(target(cb), @selector(renderCommandEncoderWithDescriptor:), d);
+    @autoreleasepool {  // the game never gets this encoder, and no pool of its may be there when it draws
+        real = ((id (*)(id, SEL, id))ORIG(o_rend))(target(cb), @selector(renderCommandEncoderWithDescriptor:), d);
+        diag_own(real);
+    }
     id<MTLRenderCommandEncoder> e = real;
     if (has_vp) [e setViewport:vp];
     if (has_sc) [e setScissorRect:sc];
@@ -491,7 +496,10 @@ static bool p2c_set_bytes(BoostPassProxy *p, bool vertex, const void *src, NSUIn
 - (void)encodeInto:(id<MTLTexture>)out args:(const P2CBind *)fb {
     if (!st->cenc) {
         flush(st);  // compute_caller is NULL here: this encoder is ours, and compute.m leaves it serial
-        st->cenc = ((id (*)(id, SEL))ORIG(o_comp))(target(cb), @selector(computeCommandEncoder));
+        @autoreleasepool {  // as in materialize
+            st->cenc = ((id (*)(id, SEL))ORIG(o_comp))(target(cb), @selector(computeCommandEncoder));
+            diag_own(st->cenc);
+        }
     }
     id<MTLComputeCommandEncoder> e = st->cenc;
     if (clear_first) {
@@ -716,7 +724,7 @@ static void h_use_res1(id cb, SEL s, id set) {
     BoostSplit *st = state(cb);
     flush_for(st, &diag_cut_residency);
     if (st && set) {
-        if (!st->residency) st->residency = [NSMutableArray array];
+        if (!st->residency) st->residency = [NSMutableArray new];
         [st->residency addObject:set];
     }
     if (st && st->cur) ((void (*)(id, SEL, id))o)(cb, s, set);
@@ -727,7 +735,7 @@ static void h_use_resn(id cb, SEL s, const id *sets, NSUInteger n) {
     BoostSplit *st = state(cb);
     flush_for(st, &diag_cut_residency);
     if (st) {
-        if (!st->residency) st->residency = [NSMutableArray array];
+        if (!st->residency) st->residency = [NSMutableArray new];
         for (NSUInteger i = 0; i < n; i++)
             if (sets[i]) [st->residency addObject:sets[i]];
     }
@@ -739,14 +747,14 @@ static void h_completed(id cb, SEL s, MTLCommandBufferHandler b) {
     IMP o = ORIG(o_completed);
     BoostSplit *st = state(cb);
     if (!st || st->committed) { ((void (*)(id, SEL, id))o)(cb, s, b); return; }
-    if (!st->completed) st->completed = [NSMutableArray array];
+    if (!st->completed) st->completed = [NSMutableArray new];
     [st->completed addObject:[b copy]];
 }
 static void h_scheduled(id cb, SEL s, MTLCommandBufferHandler b) {
     IMP o = ORIG(o_scheduled);
     BoostSplit *st = state(cb);
     if (!st || st->committed) { ((void (*)(id, SEL, id))o)(cb, s, b); return; }
-    if (!st->scheduled) st->scheduled = [NSMutableArray array];
+    if (!st->scheduled) st->scheduled = [NSMutableArray new];
     [st->scheduled addObject:[b copy]];
 }
 static void h_commit(id cb, SEL s) {

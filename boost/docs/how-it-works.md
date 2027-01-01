@@ -151,18 +151,33 @@ wait for the next, and ones the game drops without committing count too. This re
 the three places where it makes a command buffer it retains it at once, and it uses a blit encoder only until it ends it. The
 label the game makes for each upload is a string of its own and still stays, some tens of bytes a frame.
 
+The encoders and command buffers that boost makes for itself come from a pool of its own too. The game often draws outside any pool
+that drains, and boost makes the encoder of a render pass at its first draw.
+
 **Memory trim** (`src/pool.cpp`). The game copies textures to the GPU through 16 MB upload pages. When the GPU is done with a
 page, the game puts it on a list of free pages and never releases it, so the list stays as long as the most a loading
 screen ever needed. The buffers that change every frame, such as those of particles, go on the same list. The game gives a free
-buffer to the next one that asks for the same options and no more than its length, whatever it was used for before.
+buffer to the next one that asks for the same options and no more than its length, whatever it was used for before. So a mesh of
+200 KB can get a whole page, and keeps it as long as it is loaded.
 
-Boost looks at the list after each commit of the game's present method, so once or a few times a frame. Every 10 seconds it lets go of
-at most 8 buffers with options 0:
+Boost looks at the list after each of the game's commits, about 10 times a frame:
 
-- First those that stayed on the list for a minute, the largest first, as long as 64 MB of free buffers are left. It leaves those
-  under 64 KB alone. It knows how long each one stayed from the order of the list, because the game puts a buffer back at the end.
-- Then upload pages the game didn't need. While it loads, it goes through all of its free pages in turn, so none of them stays for
-  a minute. Boost notes the least number that were free in the 10 seconds, and lets go of that many, less 8 that it keeps.
+- It takes every upload page off the list: each free buffer of exactly 16 MB with options 0. It holds up to 8 of them, 128 MB. When
+  the game's pool makes a new buffer of exactly that size with options 0, boost gives it one of those instead. Any other
+  buffer gets memory of its own size. A page that nobody took for a minute goes, and so does every page above the 8.
+- It lets go of larger free buffers with options 0 at once. They were made for one large upload, and a small mesh would keep them as well.
+- Every 10 seconds it lets go of other free buffers that stayed on the list for a minute, the largest first. Those with options 0
+  go only as long as 64 MB of free buffers are left. Those with other options are the game's private ones, and nothing in its
+  code takes them from the list again, except a new arena for uniforms while one switch of its renderer is on. Buffers
+  under 64 KB stay. Boost knows how long each one stayed from the order of the list, because the game puts a buffer back at the end.
+
+At most 8 buffers go at a time, and at most 256 MB wait for their release, unless one buffer alone is larger. The rest stay on the
+list, where the game can still take them.
+
+The commits are of uploads (one place in the game's code), of a frame's command lists (two) and of its present method (four). Pages
+come back to the list on another thread, soon after a frame begins. The commits after that are early enough to take most of them before the
+next meshes ask for a buffer. A mesh that asks between a page's return and the next commit still gets the page. A look at each new
+buffer would not change that: the game calls Metal for one only after it found nothing on the list.
 
 If the game needs more later, it makes new ones, as it did the first time. That takes about 1.1 ms for 16 MB on an M4 Pro, with the
 first write to all of it.
@@ -172,10 +187,15 @@ drops the game's reference to each, as the game does with a buffer it no longer 
 
 - It runs only when the SHA-256 of the executable is the one build whose code was read (starting `69f7f335c0ba`). On any other
   build it logs one line and stays off.
-- It runs only inside the commits of the game's own present method, where the game uses the renderer right after the call. So the
-  renderer is there, and with it the list. Boost also holds a reference to the pool while it looks. If another thread has the lock, it skips that commit. It holds the lock for
-  a few microseconds at most, every 10 seconds, and for less than one otherwise.
-- It checks each pointer, the size of the list and every entry before it uses them. Before it takes any, it checks that every free
+- It looks at the list only inside those seven commits, where the game's code uses the renderer right after the call. So the
+  renderer is there, and with it the list. Boost also holds a reference to the pool while it looks.
+- It never waits for a lock: if another thread has the one it needs, it skips that look, or lets the game make a new buffer.
+- The game puts a page on the list only when the GPU is done with it, and may hand it out again at once. Boost
+  takes pages from nowhere else, so one it gives back is as free as one from the list. A page has one owner at any time: the list,
+  boost, or who asked for it.
+- It gives a page only to the one place in the game's code that makes the pool's buffers. The game also makes textures
+  that the CPU reads in buffers of 16 MB, and those may count on memory that is all zeros.
+- It checks each pointer, the size of the list and every entry before it uses them. Before it takes one, it checks that the
   buffer has the game's own kind of reference count and no other owner. The first check that fails turns it off until the
   game restarts, with a line in the log.
 - The release comes 10 seconds later on a background thread, so the GPU has long finished. Metal also keeps a buffer that a
@@ -283,6 +303,13 @@ health line's GPU time.
   region, so the tags need not add up to the footprint. A background thread measures this, and the line says how long it took.
   It can hold up page faults of the game's threads, so the line comes with the first health line, and after that only when the game
   is in the background or 30 minutes after the last one.
+- `malloc, with the change since the last line: 4.60 GB (+310.0 MB, +3010 bytes per frame) held, 4.10 GB (+290.0 MB, +2816 bytes per frame) of it in
+  use by 9100000 blocks (counted in 2.6 ms)`: comes with the line above. Held is what malloc's memory takes, as above. In use is what
+  the game, its libraries and boost have allocated and not freed. If both grow by the same, something keeps its memory. If only held
+  grows, it is free space between blocks. Counting makes every thread's malloc wait, so it happens only here.
+- `the game's own count of what it has allocated, with the change since the last line: 3.10 GB (+42.0 MB, +2447 bytes per frame)`: in every
+  health line's set, only in the build that Memory trim is made for. The game counts what goes through its own allocator, so this
+  costs one read. If malloc's memory in use grows and this doesn't, the memory belongs to a library, macOS or boost.
 - `the game's GPU memory, with the change since the last line and the mean age: 5200 textures 3.10 GB (+0.40, 12.0 min), 900
   buffers 1.20 GB (+0.02, 25.0 min), 12 heaps 0.50 GB (+0.00, 30.1 min), 0.20 GB of it used by 900 buffers and textures`:
   the textures, buffers and heaps that exist, counted as they are made and as they go. Those made in a heap count as part
@@ -296,22 +323,24 @@ health line's GPU time.
   texture over them 400 MB, 30 MB of it in the texture`: those that exist, by the place in the game's code that made them (as in build
   `69f7f335c0ba`). The game puts a texture over the index buffers of its meshes. The rest of such a buffer is waste, because the
   game gives a small mesh a whole upload page when one is free. A buffer counts with its last texture until the buffer goes, so free
-  ones count too.
-- `the game's buffer pool: free: 4 of 16 MB or more 64 MB, 5 smaller 9 MB, 2 with other options 32 MB; since the last line 40
-  buffers 640 MB let go, 3 made of 16 MB or more, 12 smaller; blocks: 41 private (options 0x20) 1312 MB, 1100 MB of it used, 7 less than a quarter used, 3 empty 96 MB, at
-  most 5 empty at once; arenas: 2 for uniforms, 1 for arguments`: what Memory trim saw in the last 10 seconds. Many let go and many made in the same line mean that the trim
-  takes buffers the game still needs. The made ones include a few that never go on the list. Blocks are the buffers of 32 MB or more that the game hands out in parts, by their `MTLResourceOptions`. An empty one has no part
+  ones count too, and those that boost holds. One that boost gives back counts without a texture until the game makes the next.
+- `the game's buffer pool: free: 0 of 16 MB or more 0 MB, 5 smaller 9 MB, 2 with other options 32 MB; boost holds 6 pages 96 MB; since
+  the last line 210 pages given back to the game, 40 buffers 640 MB let go, 3 made of 16 MB or more, 12 smaller; blocks: 41 private (options 0x20) 1312 MB, 1100 MB of
+  it used, 7 less than a quarter used, 3 empty 96 MB, at most 5 empty at once; arenas: 2 for uniforms, 1 for arguments`: what Memory trim saw in the last 10
+  seconds. Many let go and many made in the same line mean that the trim takes buffers the game still needs. The made ones
+  don't include pages that boost gave back, but include a few that never go on the list. Blocks are the buffers of 32 MB or more
+  that the game hands out in parts, by their `MTLResourceOptions`. An empty one has no part
   in use, and counts as less than a quarter used too. "At most" is since the last line. If the used and free parts of a block ever
   don't add up to its length, boost logs that once and leaves the blocks out. An arena takes 48 MB for uniforms and 12 MB for arguments. The line is missing when Memory trim is off.
-- `memory trim: no frame of the game matched in the first minute, so it does nothing`: boost never saw a commit of the game's present
-  method, so it never looked at the list.
+- `memory trim: no frame of the game matched in the first minute, so it does nothing`: boost never saw one of the seven commits, so
+  it never looked at the list.
 - `a buffer of 75759616 bytes, options 0x0, made at Path of Exile 2+0x35fc8d0 < ...`: a buffer over 64 MB, once for each size, options
   and calls, at most 8 lines.
 - `46400 command buffers still there 10 s or more after use, made on thread main (259) at Path of Exile 2+0x3605f44 < Path of
-  Exile 2+0x361c4b4 < ...; references to one: 1`: the game's command buffers, blit encoders and drawables that stay long
+  Exile 2+0x361c4b4 < ...`: the game's command buffers, blit encoders and drawables that stay long
   after they were committed or made, by thread and by the calls that made them, newest call first, as offsets in the file.
-  Only for 10 or more from one place, and at most 8 lines. One reference and no owner in the game means an autorelease pool
-  that never drains.
+  Only for 10 or more from one place, and at most 8 lines. Without an owner in the game, they wait for an autorelease pool
+  that never drains. `encoders of boost's own` are those boost made for itself during the sample: a line with them is a leak of boost's.
 - `Metal layer (fullscreen): opaque yes, framebufferOnly yes, ...`: the settings of the layer the game presents on. Checked every
   30 seconds, logged once the game is fullscreen and when one changes.
 

@@ -6,6 +6,7 @@
 #include <dlfcn.h>
 #include <execinfo.h>
 #include <mach-o/dyld.h>
+#include <malloc/malloc.h>
 #include <mach/mach.h>
 #include <mach/mach_vm.h>
 #include <math.h>
@@ -666,13 +667,26 @@ static void log_makers(void) {  // and starts over
 }
 typedef id (*buffer_fn)(id, SEL, NSUInteger, MTLResourceOptions) BOOST_RETAINED;
 typedef id (*heap_fn)(id, SEL, MTLHeapDescriptor *) BOOST_RETAINED;
+// A page that boost held for the game, or nil. To the counts it is the buffer it was, but without the texture it had over it.
+BOOST_RETAINED static id held_page(id d, NSUInteger n, MTLResourceOptions o, const void *caller) {
+    id<MTLBuffer> x = (__bridge_transfer id)pool_take(n, o, caller);
+    if (!x || x.device != d) return nil;  // of a GPU that the game lost
+    __unsafe_unretained BoostSized *of = objc_getAssociatedObject(x, K_SIZED);
+    if (!of) return x;
+    os_unfair_lock_lock(&gpu_lk);
+    if (of->view) viewed.n--, viewed.bytes -= of->bytes, in_view -= of->view, of->view = 0;
+    os_unfair_lock_unlock(&gpu_lk);
+    return x;
+}
 BOOST_RETAINED static id h_buffer(id d, SEL s, NSUInteger n, MTLResourceOptions o) {
+    void *const caller = __builtin_return_address(0);
+    id page = held_page(d, n, o, caller);
+    if (page) return page;
     id<MTLBuffer> x = ((buffer_fn)ORIG(o_buffer))(d, s, n, o);
     gpu_made(x, GPU_BUFFER, x.allocatedSize, 0, 0, 0);
     if (x) pool_made(n, o);
     if (x && !o && n >= 64 << 10 && n < BIG) diag_count(&made_buffers);
     Dl_info di;
-    void *const caller = __builtin_return_address(0);
     if (x && !o && n < BIG) note_small(n, caller);
     if (n >= BIG && !(o & MTLResourceStorageModeMask) && dladdr(caller, &di)) note_big(x, (uintptr_t)caller - (uintptr_t)di.dli_fbase);
     if (n > 64 << 20) note_large(n, o, caller);
@@ -728,9 +742,6 @@ typedef struct {
     char thread[32];
     diag_kind_t kind;
     long alive, used, recent;  // recent: of used, those since the last sample began
-    void *one, *object;        // a used one's BoostMade, and the object
-    unsigned sample;           // when it was used
-    long refs;                 // to that object (log_stay)
 } place_t;
 static os_unfair_lock made_lk = OS_UNFAIR_LOCK_INIT;
 static place_t places[PLACES];  // the first MADE_KINDS: all that don't fit in the others
@@ -740,7 +751,6 @@ static unsigned samples;
 @interface BoostMade : NSObject {  // on the object, so it goes when the object does
 @public
     place_t *place;
-    void *object;  // still in memory while this is
     bool used;
     unsigned sample;  // when it was used
 }
@@ -753,7 +763,6 @@ static unsigned samples;
         place->used--;
         if (sample == samples) place->recent--;
     }
-    if (place->one == (__bridge void *)self) place->one = NULL;
     os_unfair_lock_unlock(&made_lk);
 }
 @end
@@ -780,7 +789,6 @@ void diag_made(id made, diag_kind_t kind, void *caller) {
     uint64_t tid = 0;
     pthread_threadid_np(NULL, &tid);
     BoostMade *m = [BoostMade new];
-    m->object = (__bridge void *)made;
     os_unfair_lock_lock(&made_lk);
     m->place = place_for(kind, calls, tid);
     m->place->alive++;
@@ -794,7 +802,6 @@ void diag_used(id made) {
     if (!m->used) {
         m->used = true, m->sample = samples;
         m->place->used++, m->place->recent++;
-        if (!m->place->one) m->place->one = (__bridge void *)m, m->place->object = m->object, m->place->sample = samples;
     }
     os_unfair_lock_unlock(&made_lk);
 }
@@ -818,13 +825,11 @@ static int most_first(const void *a, const void *b) {
     return n < k ? 1 : n > k ? -1 : 0;
 }
 static void log_stay(void) {
-    static const char *const names[MADE_KINDS] = {"command buffers", "blit encoders", "drawables"};
+    static const char *const names[MADE_KINDS] = {"command buffers", "blit encoders", "drawables", "encoders of boost's own"};
     place_t now[PLACES];
     os_unfair_lock_lock(&made_lk);
     const int n = n_places;
     memcpy(now, places, sizeof now);
-    for (int i = 0; i < n; i++)  // under the lock: the object can't go away before its BoostMade has
-        now[i].refs = now[i].one && now[i].sample != samples ? CFGetRetainCount(now[i].object) : 0;
     os_unfair_lock_unlock(&made_lk);
     qsort(now, n, sizeof *now, most_first);
     for (int i = 0; i < n && i < PLACES_SHOWN; i++) {
@@ -832,8 +837,8 @@ static void log_stay(void) {
         if (p->used - p->recent < STAY_LOGGED) return;
         char from[400];
         name_calls(p->calls, from, sizeof from);
-        boost_log("boost: %ld %s still there %.0f s or more after use, made on thread %s (%llu) at %s; references to one: %ld", p->used - p->recent,
-                  names[p->kind], SAMPLE_SECS, p->thread[0] ? p->thread : "without a name", p->tid, from[0] ? from : "other places", p->refs);
+        boost_log("boost: %ld %s still there %.0f s or more after use, made on thread %s (%llu) at %s", p->used - p->recent,
+                  names[p->kind], SAMPLE_SECS, p->thread[0] ? p->thread : "without a name", p->tid, from[0] ? from : "other places");
     }
 }
 static IMP o_next_drawable;
@@ -1126,13 +1131,33 @@ static unsigned long tag_bytes(unsigned long long bytes[TAGS]) {  // returns the
         at += size;
     }
 }
-// Not on the game's threads: it takes tens of ms. No malloc_zone_statistics here: it makes every thread's malloc wait, 2.6 ms
-// measured with 5 GB in use.
+// An amount of memory, with how much it grew since the last time, in all and for each frame.
+typedef struct { double bytes; unsigned long frames; } amount_t;  // at the last time. frames 0: there was none
+static void name_growth(char *out, size_t size, double bytes, amount_t *last) {
+    os_unfair_lock_lock(&lk);
+    const unsigned long frames = n_frames;
+    os_unfair_lock_unlock(&lk);
+    const double more = bytes - last->bytes;
+    if (!last->frames) snprintf(out, size, "%.2f GB", bytes / 1073741824);
+    else snprintf(out, size, "%.2f GB (%+.1f MB, %+.0f bytes per frame)", bytes / 1073741824, more / 1048576, more / MAX(frames - last->frames, 1ul));
+    *last = (amount_t){bytes, frames};
+}
+static void log_allocated(void) {
+    static amount_t last;  // one thread at a time: the health timer's
+    unsigned long long bytes;
+    char now[80];
+    if (!pool_allocated(&bytes)) return;
+    name_growth(now, sizeof now, bytes, &last);
+    boost_log("boost: the game's own count of what it has allocated, with the change since the last line: %s", now);
+}
+// Not on the game's threads: it takes tens of ms. malloc_zone_statistics makes every thread's malloc wait, 2.6 ms measured with
+// 5 GB in use, so it is only for here.
 static void log_footprint(void) {
     const uint64_t t0 = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
     unsigned long long bytes[TAGS] = {0};
     const unsigned long regions = tag_bytes(bytes);
     const uint64_t t1 = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+    const double held = bytes[VM_MEMORY_MALLOC];
     task_vm_info_data_t vi = {0};
     task_figures(&vi, NULL);
     char tags[300] = "";
@@ -1149,6 +1174,14 @@ static void log_footprint(void) {
     }
     boost_log("boost: footprint by use: graphics %.2f GB; dirty and compressed by tag: %s (%lu regions in %.1f ms)",
               (vi.ledger_tag_graphics_footprint + vi.ledger_tag_graphics_footprint_compressed) / 1073741824.0, tags, regions, (t1 - t0) / 1e6);
+    static amount_t last_held, last_used;
+    char h[80], u[80];
+    malloc_statistics_t s = {0};
+    const uint64_t t2 = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+    malloc_zone_statistics(NULL, &s);
+    const uint64_t t3 = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+    name_growth(h, sizeof h, held, &last_held), name_growth(u, sizeof u, s.size_in_use, &last_used);
+    boost_log("boost: malloc, with the change since the last line: %s held, %s of it in use by %u blocks (counted in %.1f ms)", h, u, s.blocks_in_use, (t3 - t2) / 1e6);
 }
 // The walk can hold up page faults of the game's threads. So the first time, and then only while the game is in the background or
 // 30 minutes after the last one, less a minute because the health timer isn't exact.
@@ -1235,6 +1268,7 @@ static void sample_and_log(void) {
             log_making();
             log_shown();
             log_makers();
+            log_allocated();
             log_footprint_if_due();
             log_gpu();
             pool_log();

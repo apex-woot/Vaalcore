@@ -27,6 +27,14 @@ void boost_log(const char *fmt, ...) {
 void passes_kept(unsigned long *t, unsigned long *v, unsigned long long *b) { *t = *v = 0, *b = 0; }
 void pool_made(size_t length, size_t options) { (void)length; (void)options; }
 void pool_log(void) {}
+static void *held;  // a page that boost holds for the game, with the reference the game is to get
+void *pool_take(size_t length, size_t options, const void *caller) {
+    void *const page = length == 16 << 20 && !options && caller ? held : NULL;
+    if (page) held = NULL;
+    return page;
+}
+static unsigned long long allocated;  // by the game's own count; 0: another build
+bool pool_allocated(unsigned long long *bytes) { return allocated && (*bytes = allocated, true); }
 static void no_present(id d, SEL s) { (void)d; (void)s; }
 static void frames(int n, double ms) {
     for (int i = 0; i < n; i++) {
@@ -163,8 +171,8 @@ static void *make_on_thread(void *m) {
     make(*(making_t *)m);
     return NULL;
 }
-static double tagged(const char *tag) {  // GB, in the last line
-    const char *s = strstr(strstr(line, "by tag: ") ?: "", tag);
+static double tagged(const char *tag) {  // GB, in the line of the walk
+    const char *s = strstr(strstr(all, "by tag: ") ?: "", tag);
     return s ? atof(s + strlen(tag)) : 0;
 }
 static void app(NSNotificationName n) { [NSNotificationCenter.defaultCenter postNotificationName:n object:nil]; }
@@ -574,11 +582,10 @@ int main(void) {
         stay_begin();
         make((making_t){extra, 30, MADE_CB, true});
         id again = kept[3];
-        CFRetain((__bridge CFTypeRef)kept[0]);  // the first one used is the one it looks at
         all[0] = 0;
         log_stay();
         CHECK(strstr(all, "boost: 12 command buffers still there 10 s or more after use, made on thread Uploads ("));
-        CHECK(strstr(all, ") at test_frames+0x") && strstr(all, " < ") && strstr(all, "; references to one: 2"));
+        CHECK(strstr(all, ") at test_frames+0x") && strstr(all, " < "));
         CHECK(!strstr(all, "blit") && !strstr(all, "drawable") && strstr(all, "boost: ") == all && !strstr(all + 1, "boost: "));
         CHECK(alive(MADE_CB) == 62 && alive(MADE_BLIT) == 0 && alive(MADE_DRAWABLE) == 5);
         diag_states = 7;
@@ -589,13 +596,29 @@ int main(void) {
         all[0] = 0;
         log_stay();
         CHECK(strstr(all, "boost: 30 command buffers") == all && strstr(all, "thread main (") && strstr(all, "boost: 12 command buffers"));
-        CFRelease((__bridge CFTypeRef)kept[0]);
         again = nil;
         [kept removeAllObjects], [extra removeAllObjects];
         all[0] = 0;
         log_stay();
         CHECK(!all[0] && alive(MADE_CB) == 0);
         printf("  ok   objects_that_stay\n");
+
+        // Boost's own encoders: counted in a sample only.
+        for (int i = 0; i < 24; i++) @autoreleasepool {
+            id o = [NSObject new];
+            diag_sampling = i < 12 ? 0 : shown_sample;
+            diag_own(o);
+            [extra addObject:o];
+        }
+        diag_sampling = 0;
+        CHECK(alive(MADE_OWN) == 12);
+        stay_begin();
+        all[0] = 0;
+        log_stay();
+        CHECK(strstr(all, "boost: 12 encoders of boost's own still there 10 s or more after use, made on thread main (") == all);
+        [extra removeAllObjects];
+        CHECK(alive(MADE_OWN) == 0);
+        printf("  ok   encoders_of_boosts_own\n");
 
         // More places than there is room for: the rest together.
         for (uintptr_t i = 1; i <= PLACES + 20; i++) {
@@ -607,7 +630,7 @@ int main(void) {
         stay_begin();
         all[0] = 0;
         log_stay();
-        CHECK(strstr(all, "command buffers still there") && strstr(all, " at other places; "));
+        CHECK(strstr(all, "command buffers still there") && strstr(all, " at other places"));
         CHECK(alive(MADE_CB) == PLACES + 20);
         printf("  ok   objects_made_at_many_places\n");
 
@@ -691,6 +714,15 @@ int main(void) {
             log_gpu();
             CHECK(strstr(all, "boost: shared buffers of 16 MB or more: 1 from the game's pool 20 MB, 1 for textures the CPU reads 20 MB, 1 others 16 MB; "
                               "1 with a texture over them 16 MB, 1 MB of it in the texture"));
+            // That buffer a second time: the same one, still counted once, and with no texture over it until the next is made.
+            held = (void *)CFBridgingRetain(made[0]);
+            CHECK([d newBufferWithLength:(16 << 20) - 1 options:0] != made[0] && held);
+            id<MTLBuffer> page = [d newBufferWithLength:16 << 20 options:0];
+            CHECK(page == made[0] && !held && !viewed.n && !viewed.bytes && !in_view && big[FROM_OTHERS].n == 1);
+            MTLTextureDescriptor *over = [MTLTextureDescriptor textureBufferDescriptorWithPixelFormat:MTLPixelFormatR32Uint width:1 << 18 resourceOptions:0 usage:MTLTextureUsageShaderRead];
+            CHECK([page newTextureWithDescriptor:over offset:0 bytesPerRow:1 << 20] != nil);
+            CHECK(viewed.n == 1 && viewed.bytes == 16 << 20 && in_view == 1 << 20);
+            page = nil;
             [made removeAllObjects];
         }
         all[0] = 0;
@@ -760,6 +792,7 @@ int main(void) {
         // 256 MB from malloc, in small and large blocks; 512 MB with a tag; 256 MB with none; and 1 GB never written.
         double ms = 0;
         unsigned long regions = 0;
+        all[0] = 0;
         log_footprint();
         const double tag0 = tagged("tag 240 "), none0 = tagged("no tag "), heap0 = tagged("malloc ");
         static void *volatile blocks[1];
@@ -770,12 +803,35 @@ int main(void) {
         char *untouched = mmap(NULL, 1 << 30, PROT_READ | PROT_WRITE, MAP_ANON | MAP_PRIVATE, VM_MAKE_TAG(241), 0);
         CHECK(own != MAP_FAILED && plain != MAP_FAILED && untouched != MAP_FAILED);
         memset(own, 1, 512 << 20), memset(plain, 1, 256 << 20);
+        all[0] = 0;
+        frames(100, 10);
         log_footprint();
-        printf("       %s\n", line);
-        CHECK(fabs(tagged("tag 240 ") - tag0 - 0.5) < 0.02 && fabs(tagged("no tag ") - none0 - 0.25) < 0.02 && !strstr(line, "tag 241"));
-        CHECK(fabs(tagged("malloc ") - heap0 - 0.25) < 0.04 && strstr(line, "by tag: tag 240"));
-        CHECK(sscanf(strstr(line, " (") ?: "", " (%lu regions in %lf ms", &regions, &ms) == 2 && regions > 100);
+        printf("       %s\n", all);
+        CHECK(fabs(tagged("tag 240 ") - tag0 - 0.5) < 0.02 && fabs(tagged("no tag ") - none0 - 0.25) < 0.02 && !strstr(all, "tag 241"));
+        CHECK(fabs(tagged("malloc ") - heap0 - 0.25) < 0.04 && strstr(all, "by tag: tag 240"));
+        CHECK(sscanf(strstr(all, " (") ?: "", " (%lu regions in %lf ms", &regions, &ms) == 2 && regions > 100);
+        double more = 0, per_frame = 0;
+        const char *used = strstr(line, " held, ");
+        CHECK(strstr(line, "boost: malloc, with the change since the last line: ") == line && used);
+        CHECK(sscanf(used ?: "", " held, %*f GB (%lf MB, %lf bytes per frame) of it in use by ", &more, &per_frame) == 2 && fabs(more - 256) < 20);
+        CHECK(fabs(per_frame - more * 1048576 / 100) < 600);  // 100 frames, and the MB are rounded
         printf("  ok   footprint_by_use\n");
+
+        // The game's own count, and by how much it grew.
+#define COUNT "boost: the game's own count of what it has allocated, with the change since the last line: "
+        all[0] = 0;
+        log_allocated();
+        CHECK(!all[0]);  // another build
+        allocated = 3ull << 30;
+        log_allocated();
+        CHECK(!strcmp(line, COUNT "3.00 GB"));
+        frames(100, 10), allocated += 50 << 20;
+        log_allocated();
+        CHECK(!strcmp(line, COUNT "3.05 GB (+50.0 MB, +524288 bytes per frame)"));
+        frames(100, 10), allocated -= 100 << 20;
+        log_allocated();
+        CHECK(!strcmp(line, COUNT "2.95 GB (-100.0 MB, -1048576 bytes per frame)"));
+        printf("  ok   the_games_own_count\n");
     }
     return failures ? 1 : 0;
 }

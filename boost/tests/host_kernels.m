@@ -609,10 +609,48 @@ static void retention(id<MTLDevice> dev, id<MTLCommandQueue> q) {
     if (splits) check(!state_of(enc), "not once it has ended, still held");
 }
 
+// The encoder that boost makes at the first draw, when no pool around that draw drains.
+static __weak id real_encoder;
+static IMP o_render;
+static id w_render(id cb, SEL s, id d) {
+    id e = ((id (*)(id, SEL, id))o_render)(cb, s, d);
+    real_encoder = e;
+    return e;
+}
+static void draw_without_pool(id<MTLCommandQueue> q, id<MTLTexture> t, id<MTLRenderPipelineState> p) {
+    @autoreleasepool {  // it drains after the check
+        id<MTLCommandBuffer> cb;
+        id<MTLRenderCommandEncoder> e;
+        @autoreleasepool {
+            MTLRenderPassDescriptor *rp = [MTLRenderPassDescriptor renderPassDescriptor];
+            rp.colorAttachments[0].texture = t;
+            rp.colorAttachments[0].loadAction = MTLLoadActionLoad;
+            rp.colorAttachments[0].storeAction = MTLStoreActionStore;
+            cb = [q commandBuffer];
+            e = [cb renderCommandEncoderWithDescriptor:rp];
+        }
+        const float c[4] = {1 / 255.0f, 1 / 255.0f, 1 / 255.0f, 1 / 255.0f};
+        [e setRenderPipelineState:p];
+        [e setViewport:(MTLViewport){0, 0, 64, 64, 0, 1}];
+        [e setFragmentBytes:c length:sizeof c atIndex:0];
+        [e drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
+        const bool there = real_encoder != nil;
+        @autoreleasepool {
+            [e endEncoding];
+            [cb commit];
+            [cb waitUntilCompleted];
+        }
+        e = nil, cb = nil;
+        for (int i = 0; i < 100 && real_encoder; i++) usleep(10000);
+        check(there && !real_encoder, "the encoder of a draw outside any pool goes with its command buffer");
+    }
+}
+
 static int passes(id<MTLDevice> dev, const char *expect) {
     if (expect) early(dev, !strcmp(expect, "early"));
     Class cc = [(id)[[dev newCommandQueue] commandBuffer] class];  // before the library's hooks: these sit under them
     o_commit = method_setImplementation(class_getInstanceMethod(cc, @selector(commit)), (IMP)w_commit);
+    o_render = method_setImplementation(class_getInstanceMethod(cc, @selector(renderCommandEncoderWithDescriptor:)), (IMP)w_render);
     CFRunLoopRunInMode(kCFRunLoopDefaultMode, 1.0, false);  // the library starts its Metal work on the main queue
     NSError *e = nil;
     id<MTLLibrary> lib = [dev newLibraryWithSource:@(shader_src) options:nil error:&e];
@@ -644,6 +682,8 @@ static int passes(id<MTLDevice> dev, const char *expect) {
     check(all_pixels(a, 70), "merged and split passes on target A: 70 draws");
     check(all_pixels(b, 40), "split passes on target B: 40 draws");
     check(all_pixels(c, 9), "small colour passes (proxy fallback): 9 draws");
+    draw_without_pool(q, c, pc);
+    check(all_pixels(c, 10), "and its draw is there");
     bookkeeping(dev, q, lib, pc);
     dispatch_semaphore_t ended = dispatch_semaphore_create(0);
     [NSThread detachNewThreadWithBlock:^{ @autoreleasepool { retention(dev, q); dispatch_semaphore_signal(ended); } }];
