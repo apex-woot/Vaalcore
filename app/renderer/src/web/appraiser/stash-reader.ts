@@ -4,6 +4,7 @@ import { Host } from "@/web/background/IPC";
 import { logToMain } from "@/web/background/log-to-main";
 import { needsSignIn } from "@/web/price-check/trade/trade-response";
 import { tradeLimits } from "@/web/price-check/trade/trade-route";
+import { isVaalcore } from "@/web/vaalcore";
 import { readAccount } from "./account-read";
 import { createListingStore } from "./listing-store";
 import {
@@ -24,7 +25,7 @@ import {
   type ReaderSettings,
 } from "./reader-settings";
 
-/** The most listings of the tab, older than the last search returns, that a check reads again, and that a quick one does. */
+/** The most listings of the tab, older than the last search returns, that a check reads again, and that a quick one or any in Vaalcore does. */
 const RECHECK = 200;
 const QUICK_RECHECK = 50;
 
@@ -120,7 +121,7 @@ export function createStashReader(sources: ReaderSources) {
       settings,
       accountName: sources.accountName().trim(),
       leagueId: sources.leagueId() ?? "",
-      recheck: isQuick ? QUICK_RECHECK : RECHECK,
+      recheck: isQuick || isVaalcore() ? QUICK_RECHECK : RECHECK,
       readAll: readsAll,
       maxHoldMs: intervalMs(settings),
       priceCheckShown: sources.priceCheckShown,

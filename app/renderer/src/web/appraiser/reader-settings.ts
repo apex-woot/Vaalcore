@@ -1,9 +1,13 @@
+import { isVaalcore } from "@/web/vaalcore";
+
 export const DEFAULT_INTERVAL_MINUTES = 10;
 export const MIN_INTERVAL_MINUTES = 5;
 export const MAX_INTERVAL_MINUTES = 24 * 60;
 export const DEFAULT_SEARCH_PACE = 40;
 // The trade site allows a signed-in account 60 searches in 5 minutes, and 30 without a sign-in (December 2026)
 export const MAX_SEARCH_PACE = 60;
+/** One search in 15 seconds, as Vaalcore sent them before this setting. */
+export const VAALCORE_SEARCH_PACE = 20;
 export const DEFAULT_SEARCH_BUDGET = 400;
 // The trade site allows 600 searches per IP in 6 hours (x-rate-limit-ip of a search on 2026-12-22)
 export const MAX_SEARCH_BUDGET = 600;
@@ -33,10 +37,11 @@ export function clampInterval(minutes: number): number {
   );
 }
 
-/** Returns the most searches in 5 minutes: 1 to 60, and the default for a value that is not a number. */
+/** Returns the most searches in 5 minutes: 1 to 60, or to 20 in Vaalcore, and the default for a value that is not a number. */
 export function clampPace(searches: number): number {
-  if (!Number.isFinite(searches)) return DEFAULT_SEARCH_PACE;
-  return Math.min(MAX_SEARCH_PACE, Math.max(1, Math.round(searches)));
+  const most = isVaalcore() ? VAALCORE_SEARCH_PACE : MAX_SEARCH_PACE;
+  const wanted = Number.isFinite(searches) ? searches : DEFAULT_SEARCH_PACE;
+  return Math.min(most, Math.max(1, Math.round(wanted)));
 }
 
 /** Returns the search budget: 0 to 600, and the default for a value that is not a number. */

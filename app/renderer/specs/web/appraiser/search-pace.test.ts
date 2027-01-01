@@ -24,6 +24,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   tradeLimits("SEARCH").clear();
+  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
@@ -38,6 +39,15 @@ it.each([
   expect(paceWait(pace(setting), Date.now())).toBe(wait);
   expect(paceWait(pace(setting), Date.now() - wait)).toBe(0);
   expect(paceWait(pace(setting), NEVER)).toBeLessThanOrEqual(0);
+});
+
+it("sends at most one search in 15 seconds in Vaalcore, whatever a saved config says", () => {
+  vi.stubGlobal("vaalcoreHost", {});
+  allow(60);
+  for (const setting of [60, 40, 20, Number.NaN]) {
+    expect(paceWait(pace(setting), Date.now())).toBe(15_000);
+  }
+  expect(paceWait(pace(5), Date.now())).toBe(MINUTE);
 });
 
 it("finds the 5 minutes also with the seconds that the app adds, and takes the lower of two limits", () => {

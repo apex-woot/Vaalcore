@@ -70,6 +70,7 @@ describe("reading more listings than one search returns", () => {
 
   afterEach(() => {
     reader.stop();
+    vi.unstubAllGlobals();
     vi.useRealTimers();
     vi.restoreAllMocks();
   });
@@ -207,6 +208,18 @@ describe("reading more listings than one search returns", () => {
     });
     expect(older).toHaveLength(150);
     expect(new Set(older).size).toBe(150);
+  });
+
+  it("sends at most 10 fetches for a check in Vaalcore, which sent no more before", async () => {
+    site.listings = make("mine", 230, TAB, (at) => ({ ilvl: 60 + (at % 20) }));
+    await readAll();
+    vi.stubGlobal("vaalcoreHost", {});
+    await vi.advanceTimersByTimeAsync(INTERVAL);
+
+    site.fetches = [];
+    await checkNow();
+    expect(site.fetches).toHaveLength(10);
+    expect(shownIds()).toHaveLength(230);
   });
 
   it("reads an account of up to 100 listings with one more search, and only once", async () => {
