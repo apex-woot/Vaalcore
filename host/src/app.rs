@@ -4,6 +4,7 @@ use std::collections::VecDeque;
 use std::error::Error;
 use std::path::PathBuf;
 use std::process::Command;
+use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -34,6 +35,8 @@ const IDLE_LOOK_TIME: Duration = Duration::from_millis(300);
 const TRACK_TIME: Duration = Duration::from_millis(16);
 const LOG_TIME: Duration = Duration::from_millis(300);
 const PERMISSION_TIME: Duration = Duration::from_secs(1);
+/// How long a copy waits for the window's thread, which draws nothing itself and answers in a few milliseconds.
+const ANSWER_TIME: Duration = Duration::from_millis(200);
 const MAX_HISTORY: usize = 1000;
 
 pub enum HostEvent {
@@ -45,6 +48,8 @@ pub enum HostEvent {
     Wheel(f64),
     Item(Copied),
     Clicked(ClickedCopy),
+    /// Asks whether the game gets a key that is pressed now.
+    GameHasInput(Sender<bool>),
 }
 
 /// What the game's copy keys gave.
@@ -188,9 +193,7 @@ impl App {
         }
         let look_time = if self.overlay.is_game_active() { LOOK_TIME } else { IDLE_LOOK_TIME };
         if is_due(&mut self.next_look, now, look_time) {
-            if self.overlay.look() {
-                self.announce_game();
-            }
+            self.look();
             self.overlay.views.check_load();
         }
         if is_due(&mut self.next_log, now, LOG_TIME) {
@@ -244,6 +247,16 @@ impl App {
             HostEvent::Wheel(turn) => self.scroll_stash(turn),
             HostEvent::Item(copied) => self.item_copied(copied),
             HostEvent::Clicked(copy) => self.clicked_item_copied(copy),
+            HostEvent::GameHasInput(reply) => {
+                self.look();
+                let _ = reply.send(self.overlay.game_has_input());
+            }
+        }
+    }
+
+    fn look(&mut self) {
+        if self.overlay.look() {
+            self.announce_game();
         }
     }
 
@@ -569,8 +582,14 @@ impl App {
         let scale = self.overlay.panel.scale();
         let at = at.map(|place| Point { x: place.x * scale, y: place.y * scale });
         let (options, log) = (self.copy_options(Mods::default()), self.log_failure());
+        let events = self.proxy.clone();
+        let game_has_input = move || {
+            let (reply, answer) = channel();
+            let _ = events.send_event(HostEvent::GameHasInput(reply));
+            answer.recv_timeout(ANSWER_TIME).unwrap_or(false)
+        };
         self.worker.run(2, move || {
-            let (copied, places) = game_input::copy_clicked(&options, at);
+            let (copied, places) = game_input::copy_clicked(&options, at, game_has_input);
             let in_page = |place: &Point| Point { x: place.x / scale, y: place.y / scale };
             let places: Vec<Point> = places.iter().map(in_page).collect();
             let text = copied.unwrap_or_else(|error| {

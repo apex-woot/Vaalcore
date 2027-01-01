@@ -172,10 +172,11 @@ pub fn copy_item(options: &CopyOptions) -> Result<Option<String>, arboard::Error
 
 /// Copies the item that the user clicked in the overlay, after the game got the input back. It returns every place that
 /// the mouse was at, since the text is that of another item when the mouse left the clicked one. For a controller, the
-/// mouse first goes to the item.
+/// mouse first goes to the item. No key is pressed when the user has switched to another program meanwhile.
 pub fn copy_clicked(
     options: &CopyOptions,
     at: Option<Point>,
+    is_game_active: impl FnOnce() -> bool,
 ) -> (Result<Option<String>, arboard::Error>, Vec<Point>) {
     if let Some(Point { x, y }) = at {
         // The game has to see the mouse move on the item
@@ -193,7 +194,7 @@ pub fn copy_clicked(
             places
         });
         sleep(HOVER_TIME);
-        let copied = copy_item(options);
+        let copied = if is_game_active() { copy_item(options) } else { Ok(None) };
         is_done.store(true, Ordering::Relaxed);
         (copied, places.join().unwrap_or_default())
     })
@@ -252,6 +253,16 @@ mod tests {
         } else {
             assert_eq!(held, (&[][..], 0));
         }
+    }
+
+    #[test]
+    fn copies_nothing_after_the_user_left_the_game() {
+        let options =
+            CopyOptions { held: Mods::default(), restores: false, first_delay: Duration::ZERO };
+        let (copied, places) = copy_clicked(&options, None, || false);
+        // Without a display, a copy that is tried is an error
+        assert_eq!(copied.unwrap(), None);
+        assert!(!places.is_empty());
     }
 
     #[test]
