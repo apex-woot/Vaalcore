@@ -79,7 +79,8 @@ Boost hooks Metal and one CoreGraphics call. It never patches code.
   (`newTextureWithDescriptor:` and the shader and pipeline creation methods) also go in at load, before the game makes its
   first textures and pipelines, because they have to see every one. The command-buffer, encoder and render-pass hooks
   (concurrent compute, small passes, pass merging) go in from the main queue a moment later, once the library can learn the classes from a Metal device.
-  So do the diagnostics' hooks, among them ones that only count the calls the game makes a pipeline or a texture with.
+  So do the diagnostics' hooks, among them ones that only count the calls the game makes a pipeline or a texture with, and time those for a pipeline. Layer scaling
+  uses the one for pipelines.
 
 ## The boosts
 
@@ -185,6 +186,22 @@ autorelease pool, so what MetalFX leaves to the caller's pool stays until the ga
 at the least. Boost runs the call in a pool of its own, for every MetalFX class that has the method. The method returns
 nothing, so nothing in that pool is the game's.
 
+**Layer scaling** (`src/diag.m`, off unless `layer_scaling` is `true` in `settings.json`). When the game is fullscreen at less than the
+window's full size, it draws the frame into a texture of its own, and its last pass scales that up to every pixel of the screen with a
+9-tap Catmull-Rom shader. With this on, boost answers the game's request for the pipeline of that pass (vertex
+function `BackBufferScaleVS`, fragment function `BackBufferCatmullRomPS`) with an error, as Metal would if the shader didn't
+build. The game has its own way to go on after that. It logs the error, drops that one frame, and from then on draws straight into a drawable
+of its own resolution, which macOS scales to the screen. The picture gets a little softer. How much GPU time it saves
+hasn't been measured yet. What the code of the build starting `69f7f335c0ba` does then:
+
+- The game remembers the failure as long as it keeps the same swap chain (its set of screen buffers). A change of resolution, window mode or HDR keeps
+  it, so the pass isn't tried again. A new swap chain asks once more, gets the same answer and drops one more frame.
+- The mouse position is worked out from the drawable's size when the game doesn't scale, as it is in a window.
+- The drawable has the format and color space that the layer has, with HDR and without.
+- The game takes the drawable at the start of the frame, as it does in a window. While it scales, it takes it at the end. So a
+  wait for a free drawable moves to the start of the frame.
+- Boost's notch fix goes by the size of the window, not of the drawable, so it isn't affected.
+
 ## Game builds
 
 The library hashes the game's executable (SHA-256, off the main thread) and compares it with a list compiled into it
@@ -225,14 +242,30 @@ worst since the line before, to within 1%, and the number of hitches: frames tha
 While another app is in front the game limits itself to 30 fps, so frames presented then are left out of these figures and
 counted apart: `5 hitches (without 812 frames in the background)`. The fps figure covers all frames.
 
-**The lines after the health line.** The render sizes, merges and command buffers on the GPU come from the 10 seconds in
-which GPU time is measured.
+**The lines after the health line.** The render sizes and merges come from the 10 seconds before it, as does the
+health line's GPU time.
 
 - `24 frames over 50 ms: 10 made pipelines (35), 8 made textures (120), 5 read from disk (2300 pages), 3 decompressed
   memory (8000 pages), 6 none of these`: what else happened during the slow frames since the line before, on any thread
   of the game. A frame can count under several. Pages (16 KB) count from 64 in a frame, because a few are normal. The line
   is left out when no frame was that slow. Pipelines point to shader compiling, textures to reallocation, and pages to
   too little memory or to loading.
+- `251 frames of 25 to 50 ms: 3 made pipelines (4), 60 made textures (200), ... 170 none of these; small buffers made: 1750 in these,
+  90 in those over 50 ms, 17900 in all`: the same for the frames that were less slow. Small buffers are shared ones from 64 KB up to
+  16 MB, as in the buffer pool line. About one a frame is normal, so they don't count as a cause.
+- Both lines end with `; 812.0 ms in calls that made a pipeline, 640.0 of it on the thread that takes the drawables`: how long those calls took,
+  added up over these frames. Only that thread's calls hold up the frame for sure. The others can run beside it, and several at a time. A call counts in
+  the frame it ends in. It is long when Metal compiles the shader, and short when macOS has the result in its cache.
+- `calls that made a pipeline since the last line: 3 over 5 ms, the longest 60.5 ms`: of all those calls, in late frames or not, on any thread.
+- `small buffers made since the last line, by caller: Path of Exile 2+0x3630e50 x116000 9000.0 MB, ...; under 64 KB: ...`: the 4 calls
+  that made the most small buffers, with their number and size, and the same for shared ones under 64 KB, which no other line counts.
+  The place is where the call returns to, as an offset in the file. Up to 32 callers are counted. `table full` says how many buffers
+  came from others.
+- `265 frames over 25 ms waited for: CPU 150, GPU 100, drawable 15, unknown 0`: each late frame once, up to the last period of 10 seconds. See Late
+  frames below.
+- `from present to screen: median 21.3 / 99% 33.4 ms (598 frames, 2 never shown)`: from the call that presents a frame to the time macOS
+  says it was on the screen, in the 10 seconds before the health line. It is the last part of the input delay: what the game
+  takes from an input to the present is not in it.
 - `render passes per frame: 4112x2580 x3.0, 1728x1084 x9.2, ...; drawable 4112x2580; merges prevented by a debug group
   1.0, by a residency set 0.0`: the sizes of the colour targets of real render passes, largest first, at most 8, after
   merging and without small passes run as compute. Then how often a debug group's push or pop, or a `useResidencySet`,
@@ -242,12 +275,14 @@ which GPU time is measured.
   `currentAllocatedSize`. The rest is what boost keeps. Alive counts the game's command buffers that still exist, up to 16
   of them kept by boost (see Uploads in [The boosts](#the-boosts)). With boost's state counts the state that boost
   puts on each: more of those than command buffers would be boost's own leak. Not committed are those of them being
-  encoded or dropped by the game, on the GPU are those committed in a sample and not completed. Numbers that grow from
+  encoded or dropped by the game, on the GPU are those committed and not completed. Numbers that grow from
   line to line are a leak.
 - `footprint by use: graphics 4.73 GB; dirty and compressed by tag: IOAccelerator 4.70 GB, malloc 4.60 GB, no tag
   0.90 GB, ... (9120 regions in 70.0 ms)`: the graphics memory macOS charges the game for, then the 6 largest kinds of memory by the tag of their
   region, as `vmmap` shows them. No tag is memory the game maps itself. Memory shared with the GPU can count in more than one
   region, so the tags need not add up to the footprint. A background thread measures this, and the line says how long it took.
+  It can hold up page faults of the game's threads, so the line comes with the first health line, and after that only when the game
+  is in the background or 30 minutes after the last one.
 - `the game's GPU memory, with the change since the last line and the mean age: 5200 textures 3.10 GB (+0.40, 12.0 min), 900
   buffers 1.20 GB (+0.02, 25.0 min), 12 heaps 0.50 GB (+0.00, 30.1 min), 0.20 GB of it used by 900 buffers and textures`:
   the textures, buffers and heaps that exist, counted as they are made and as they go. Those made in a heap count as part
@@ -280,14 +315,35 @@ which GPU time is measured.
 - `Metal layer (fullscreen): opaque yes, framebufferOnly yes, ...`: the settings of the layer the game presents on. Checked every
   30 seconds, logged once the game is fullscreen and when one changes.
 
+**Late frames.** For each 10 seconds with 5 or more frames over 25 ms, one line at their end:
+
+`14 frames over 25 ms in 10 s: 51.2 fps, worst 48.1 ms at 12:34:07 (GPU busy 20.1, in nextDrawable 0.3); waited for: CPU 9, GPU 4, drawable
+1, unknown 0; 0 made pipelines, 5 made textures, 1 read from disk, 2 decompressed memory`
+
+The times in brackets are ms of the worst frame. What a frame waited for follows from its GPU time and its time in `nextDrawable`,
+the call that waits for a free image to draw to:
+
+- GPU: the GPU was busy with the game for over 90% of the frame. The game often waits in `nextDrawable` then too, because of the GPU.
+- Drawable: not that, and over half of the frame passed in `nextDrawable`, so the wait was for the display.
+- Unknown: the GPU still worked on something from before the frame's end half a second after the 10 seconds, or the log ran so late that
+  the times were overwritten.
+- CPU: all others. The game computed, or waited for something else, such as the disk, memory or another thread.
+
+The last four numbers are frames in which that happened, as in the line for frames over 50 ms. At most 60 of these lines come in a row.
+After that there is one for every 30 seconds, and it says how many were left out before it. Each 10 seconds with fewer late frames
+give one of the 60 back.
+
 **Splits.** `splits 3 (0.0 per frame), at most 43 render passes in a command buffer` in the health and session lines: how
 often a command buffer was split, and the most real render passes in one of the game's command buffers, all its parts
 together, after merging and without small passes run as compute.
 
-**Cost.** Frames are counted and timed on every present (one lock, no allocation, and two calls to the kernel for the page counts, about 1 µs a frame together). GPU time and errors need a completion handler on each
-command buffer, which costs the game's render thread about 0.5 µs per command buffer, so they are only measured for 10 seconds
-before each health line, about 3% of the time: on average well under 0.01% of a frame. Nothing is allocated on the GPU.
-The log adds about 5 KB at launch and about 3 KB per 5 minutes; past 512 KB it is renamed to `poe2-mac-boost.old.log` at
+**Cost.** Frames are counted and timed on every present (one lock, no allocation, and two calls to the kernel for the page counts), about 25 µs a frame.
+GPU time and errors need a completion handler on each command buffer, about 0.3 µs each on the game's thread and 0.8 µs on Metal's. No other
+thread may ask a command buffer for its times. Together that is about 30 µs on the game's threads for a frame with 10 command buffers, under
+0.2% of a frame at 60 fps, measured on an M4 Pro with a frame every 5 ms. The render sizes, the objects that
+stay and the time to the screen are only measured for 10 seconds before each health line, about 3% of the time. Nothing is allocated on
+the GPU.
+The log adds about 5 KB at launch and about 3 KB per 5 minutes, and with many late frames up to 20 KB once and 5 KB more per 5 minutes; past 512 KB it is renamed to `poe2-mac-boost.old.log` at
 the next launch and starts over, so the two never take more than about 1 MB.
 
 ## What it never touches

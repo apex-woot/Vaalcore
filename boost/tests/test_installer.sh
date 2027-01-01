@@ -145,6 +145,9 @@ check "set_and_read_settings: all six keys written" 6 "$(tr ',' '\n' < "$B/setti
 check "set_and_read_settings: written as JSON false" 1 "$(tr ',' '\n' < "$B/settings.json" | grep -cE '"notch" ?: ?false')"
 app --set notch=on >/dev/null
 check "set_and_read_settings: notch on again" "notch on" "$(app --settings | grep '^notch')"
+echo '{"layer_scaling":true}' > "$B/settings.json"
+app --set notch=on >/dev/null
+check "set_and_read_settings: a key the app doesn't show stays" 1 "$(tr ',' '\n' < "$B/settings.json" | grep -cE '"layer_scaling" ?: ?true')"
 app --set bogus=off >/dev/null 2>&1; rc=$?
 check "set_and_read_settings: unknown setting refused" 64 $rc
 app --set notch=maybe >/dev/null 2>&1; rc=$?

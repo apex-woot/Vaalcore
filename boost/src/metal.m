@@ -50,7 +50,7 @@ void boost_metal_start(boost_settings_t s) {
     if (!cb) { boost_log("boost: no command buffer"); return; }
     Class cls = [(id)cb class];
     compute_find_game();
-    diag_install(cls, dev);  // first: every other command-buffer hook wraps its counting
+    diag_install(cls, dev, s.layer_scaling);  // first: every other command-buffer hook wraps its counting
     pool_metalfx();
     if (s.concurrent_compute) compute_install(cls);
     passes_install(dev, cls, s.small_passes, s.merge_passes);  // its command-buffer hooks wrap compute's

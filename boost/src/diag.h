@@ -24,7 +24,7 @@ extern _Atomic long diag_states, diag_cbs_open, diag_proxies;
 static inline void diag_add(_Atomic long *c, long n) { atomic_fetch_add_explicit(c, n, memory_order_relaxed); }
 
 // Call when a real render pass opens: during a sample its colour size is counted, else nothing.
-extern _Atomic bool diag_sampling;
+extern _Atomic unsigned diag_sampling;  // the sample's number, 0 outside one
 void diag_pass_size(MTLRenderPassDescriptor *d);
 static inline void diag_pass(MTLRenderPassDescriptor *d) {
     if (atomic_load_explicit(&diag_sampling, memory_order_relaxed)) diag_pass_size(d);
@@ -43,5 +43,6 @@ void diag_used(id made);
 void diag_start(boost_settings_t s, bool on);
 
 // Call from boost_metal_start before any other command-buffer hook, so the others wrap these: counts GPU time and GPU
-// errors per command buffer, and frames (drawables presented).
-void diag_install(Class cb_class, id<MTLDevice> dev);
+// errors per command buffer, and frames (drawables presented). With layer_scaling, the game doesn't get the pipeline that
+// scales its picture up to the screen.
+void diag_install(Class cb_class, id<MTLDevice> dev, bool layer_scaling);

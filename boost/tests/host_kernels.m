@@ -17,6 +17,8 @@
 //                         stays. With a second argument, with the library: at most 16 do, and none goes too early.
 //   host_kernels metalfx  a MetalFX scaler encoding on a thread without a pool: what it makes stays. With a second argument,
 //                         with the library: nothing does.
+//   host_kernels scaler   asks for the pipeline of the game's last fullscreen pass and for others. With a second argument
+//                         (layer_scaling on) the first gives no pipeline but an error, and the others are made as always.
 //   host_kernels health   with a library whose first sample starts after 1 s: presents frames with a known set of passes,
 //                         one of them slow, keeps a known set of objects, and checks the figures in the log.
 #import <Foundation/Foundation.h>
@@ -649,6 +651,29 @@ static int passes(id<MTLDevice> dev, const char *expect) {
     return failures ? 1 : 0;
 }
 
+static int scaler(id<MTLDevice> dev, bool refused) {
+    CFRunLoopRunInMode(kCFRunLoopDefaultMode, 1.0, false);
+    NSError *e = nil;
+    id<MTLLibrary> lib = [dev newLibraryWithSource:@"vertex float4 BackBufferScaleVS(uint i [[vertex_id]]) { return float4(i & 1, i >> 1, 0, 1); }\n"
+                          "vertex float4 OtherVS(uint i [[vertex_id]]) { return float4(i & 1, i >> 1, 0, 1); }\n"
+                          "fragment float4 BackBufferCatmullRomPS() { return 1; }\nfragment float4 OtherPS() { return 1; }" options:nil error:&e];
+    if (!lib) { printf("    library: %s\n", e.localizedDescription.UTF8String); return 3; }
+    NSString *const vs[] = {@"BackBufferScaleVS", @"BackBufferScaleVS", @"OtherVS"}, *const fs[] = {@"BackBufferCatmullRomPS", @"OtherPS", @"BackBufferCatmullRomPS"};
+    for (int i = 0; i < 3; i++) {
+        MTLRenderPipelineDescriptor *d = [MTLRenderPipelineDescriptor new];
+        d.vertexFunction = [lib newFunctionWithName:vs[i]];
+        d.fragmentFunction = [lib newFunctionWithName:fs[i]];
+        d.colorAttachments[0].pixelFormat = MTLPixelFormatBGRA8Unorm_sRGB;
+        e = nil;
+        id<MTLRenderPipelineState> p = [dev newRenderPipelineStateWithDescriptor:d error:&e];
+        const bool no = refused && !i;
+        char what[120];
+        snprintf(what, sizeof what, "%s with %s: %s", vs[i].UTF8String, fs[i].UTF8String, no ? "no pipeline, an error" : "a pipeline");
+        check(no ? !p && e.localizedDescription.length : p && !e, what);
+    }
+    return failures ? 1 : 0;
+}
+
 // --- the log's figures ------------------------------------------------------------------------------------------------
 static id<MTLRenderPipelineState> tap_pipeline(id<MTLDevice> dev, id<MTLLibrary> lib) {
     MTLRenderPipelineDescriptor *pd = [MTLRenderPipelineDescriptor new];
@@ -1066,6 +1091,7 @@ int main(int argc, char **argv) {
         if (!strcmp(argv[1], "kernels")) return kernels(dev);
         splits = argc > 3 && !strcmp(argv[3], "split");
         if (!strcmp(argv[1], "health")) return health(dev);
+        if (!strcmp(argv[1], "scaler")) return scaler(dev, argc > 2);
         if (!strcmp(argv[1], "metalfx")) return metalfx(dev, argc > 2);
         if (!strcmp(argv[1], "pool")) return pool(dev, argc > 2);
         if (!strcmp(argv[1], "passes")) return passes(dev, argc > 2 ? argv[2] : NULL);

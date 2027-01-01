@@ -15,11 +15,11 @@ static boost_settings_t read_text(NSString *text) {
     [NSFileManager.defaultManager removeItemAtPath:p error:nil];
     return s;
 }
-static bool all_true(boost_settings_t s) { return s.enabled && s.concurrent_compute && s.notch && s.small_passes && s.merge_passes && s.trim_memory; }
+static bool defaults(boost_settings_t s) { return s.enabled && s.concurrent_compute && s.notch && s.small_passes && s.merge_passes && s.trim_memory && !s.layer_scaling; }
 
 static void settings_missing_file_defaults(void) {
-    CHECK(all_true(boost_settings_read("/nonexistent/dir/settings.json")));
-    CHECK(all_true(boost_settings_read(NULL)));
+    CHECK(defaults(boost_settings_read("/nonexistent/dir/settings.json")));
+    CHECK(defaults(boost_settings_read(NULL)));
     printf("  ok   settings_missing_file_defaults\n");
 }
 static void settings_reads_each_key(void) {
@@ -35,16 +35,21 @@ static void settings_reads_each_key(void) {
     CHECK(!s.merge_passes && s.enabled && s.concurrent_compute && s.notch && s.small_passes && s.trim_memory);
     s = read_text(@"{\"trim_memory\":false}");
     CHECK(!s.trim_memory && s.enabled && s.concurrent_compute && s.notch && s.small_passes && s.merge_passes);
+    s = read_text(@"{\"layer_scaling\":true}");
+    CHECK(s.layer_scaling);
+    s.layer_scaling = false;
+    CHECK(defaults(s));
+    CHECK(defaults(read_text(@"{\"layer_scaling\":1}")));
     s = read_text(@"{\"notch\":true,\"enabled\":true}");
-    CHECK(all_true(s));
+    CHECK(defaults(s));
     printf("  ok   settings_reads_each_key\n");
 }
 static void settings_bad_json_defaults(void) {
-    CHECK(all_true(read_text(@"{")));
-    CHECK(all_true(read_text(@"[]")));
-    CHECK(all_true(read_text(@"")));
-    CHECK(all_true(read_text(@"{\"notch\":\"no\",\"enabled\":0}")));
-    CHECK(all_true(read_text(@"{\"notch\":null,\"small_passes\":[false],\"merge_passes\":{}}")));
+    CHECK(defaults(read_text(@"{")));
+    CHECK(defaults(read_text(@"[]")));
+    CHECK(defaults(read_text(@"")));
+    CHECK(defaults(read_text(@"{\"notch\":\"no\",\"enabled\":0}")));
+    CHECK(defaults(read_text(@"{\"notch\":null,\"small_passes\":[false],\"merge_passes\":{}}")));
     printf("  ok   settings_bad_json_defaults\n");
 }
 static void settings_folder_from_home(void) {

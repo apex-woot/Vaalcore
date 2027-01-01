@@ -24,7 +24,7 @@
 _Atomic unsigned long diag_small_passes, diag_merged_passes, diag_concurrent_encoders, diag_cut_debug, diag_cut_residency,
     diag_splits, diag_most_passes;
 _Atomic long diag_states, diag_cbs_open, diag_proxies;
-_Atomic bool diag_sampling;
+_Atomic unsigned diag_sampling;
 
 #ifdef BOOST_DEV
 #define HEALTH_EVERY 30.0  // dev build: often, to see it work
@@ -131,9 +131,10 @@ static void log_game(boost_settings_t s) {
     NSDictionary *info = NSBundle.mainBundle.infoDictionary;
     boost_log("boost: game version %s (%s)", [info[@"CFBundleShortVersionString"] description].UTF8String,
               [info[@"CFBundleVersion"] description].UTF8String);
-    boost_log("boost: settings: boost %s, concurrent compute %s, notch fullscreen size %s, small passes as compute %s, pass merging %s, memory trim %s",
+    boost_log("boost: settings: boost %s, concurrent compute %s, notch fullscreen size %s, small passes as compute %s, pass merging %s, memory trim %s, layer scaling %s",
               s.enabled ? "on" : "off", s.concurrent_compute ? "on" : "off", s.notch ? "on" : "off",
-              s.small_passes ? "on" : "off", s.merge_passes ? "on" : "off", s.trim_memory ? "on" : "off");
+              s.small_passes ? "on" : "off", s.merge_passes ? "on" : "off", s.trim_memory ? "on" : "off",
+              s.layer_scaling ? "on" : "off");
 }
 
 // ---- The game's graphics settings: the [DISPLAY] section of its config -------------------------------------------
@@ -182,28 +183,52 @@ static void log_settings_changes(void) {
 }
 
 // ---- How the game runs: frames, GPU time, GPU errors --------------------------------------------------------------
-// Frames are counted and timed all the time (one lock and two kernel calls per frame, about 1 us). GPU time and GPU
-// errors need a completion handler on each command buffer, which costs the game's thread about 3 µs a command buffer (Metal allocates for it), so they are sampled: for
-// SAMPLE_SECS every HEALTH_EVERY seconds, and once soon after launch. Averaged, about 0.01% of a frame.
+// Frames, GPU time and GPU errors are counted all the time. A frame takes one lock and two kernel calls: 3 to
+// 5 us in a loop, about 25 us once every 5 ms (cold caches). GPU time and errors take a completion handler on each command buffer,
+// because no other thread may ask one for its times: about 0.3 us each on the game's thread, and 0.8 us on Metal's.
+// What costs more is sampled: for SAMPLE_SECS every HEALTH_EVERY seconds, and once soon after launch.
 
 static os_unfair_lock lk = OS_UNFAIR_LOCK_INIT;
-static unsigned long n_frames, n_cbs, n_errors;  // n_cbs, n_errors: in samples only
-static _Atomic unsigned long n_sent;             // command buffers committed in samples: over n_cbs, those not completed
+static unsigned long n_frames, n_cbs, n_errors;  // n_cbs: command buffers completed
+static _Atomic unsigned long n_sent;             // and committed
 static _Atomic bool active = true;               // the game is the app in front; behind another it limits itself to 30 fps
 static unsigned long n_background;               // frames presented while it wasn't
 static _Atomic unsigned long made_pipelines, made_textures;  // the game's calls that make one, on any thread
 enum { FT_BINS = 346 };  // frame times from 1 ms to 1 s in steps of 2%: bin = 50 ln(ms)
 static uint32_t ft_hist[FT_BINS];
 static uint64_t last_present;
-static double gpu_busy, gpu_last_end;  // seconds of GPU time in samples (overlaps counted once), end of the latest command buffer
+static double gpu_busy, gpu_last_end;  // seconds of GPU time (overlaps counted once), end of the latest command buffer
 static _Atomic unsigned long last_w, last_h;  // a recent presented drawable's size
 static __weak CAMetalLayer *game_layer;       // and its layer
 // Frames over SLOW_MS, by what happened in them, so that a stall can be told apart. PAGES (1 MB) or more read from disk or
 // decompressed count: a few are normal.
 #define SLOW_MS 50
 enum { PAGES = 64, MADE_PIPELINES = 0, MADE_TEXTURES, READ_PAGES, DECOMPRESSED, CAUSES };
-typedef struct { unsigned long frames, none, with[CAUSES], n[CAUSES]; } slow_t;
-static slow_t slow;
+typedef struct { unsigned long frames, none, with[CAUSES], n[CAUSES], buffers; double making, making_here; } slow_t;  // buffers: small ones made
+static slow_t slow, mid;                    // mid: over LATE_MS, up to SLOW_MS
+static _Atomic unsigned long made_buffers;  // small ones, as pool_made counts them
+// Seconds in the calls that make a pipeline: on any thread, and on the one that takes the drawables, where they hold up the frame.
+// The thread in -present is no use for that: presentDrawable: calls it on a thread of Metal's.
+static double making, making_here, making_longest;  // the longest call since the last line
+static unsigned long making_slow;                   // and those over MAKING_SLOW_MS
+static pthread_t drawable_thread;
+#define MAKING_SLOW_MS 5
+// Late frames, over LATE_MS, one by one. What the GPU did in one can become known after it.
+#define LATE_MS 25
+enum { LATE = 512, WORDS = 4096 };  // both more than fit in LATE_SECS: WORDS are 26 s
+typedef struct {
+    double from, to, gpu, wait;  // seconds; gpu, wait: of it, the GPU was busy and a thread was in nextDrawable (late_frames)
+    unsigned long sent;          // n_sent at its end
+    unsigned work;               // a bit for each cause
+    bool known;                  // gpu and wait are all there is
+} late_t;
+static late_t late[LATE];
+static unsigned long n_late;
+// The time in steps of 0.1 ms, a bit for each, set while something went on: in any order, and overlaps count once.
+typedef struct { long at; uint64_t bits; } word_t;  // at: which 64 steps
+static word_t gpu_on[WORDS], in_next[WORDS];
+enum { ON_CPU, ON_GPU, ON_DRAWABLE, UNKNOWN, WAITS };
+static unsigned long waits[WAITS];  // late frames by what they waited for, once log_late has seen them
 static IMP o_commit, o_add_done, o_present, o_present_t, o_present_d;
 static _Thread_local bool in_present;  // -present may call -presentAfterMinimumDuration: count the frame once
 
@@ -212,6 +237,30 @@ static void note_error(id<MTLCommandBuffer> cb, unsigned long n) {
     NSError *e = cb.error;
     boost_log("boost: GPU error %lu: %s (%s %ld)%s%s", n, e.localizedDescription.UTF8String ?: "?", e.domain.UTF8String ?: "?",
               (long)e.code, cb.label.length ? ", command buffer " : "", cb.label.UTF8String ?: "");
+}
+static double seconds(void) { return clock_gettime_nsec_np(CLOCK_UPTIME_RAW) / 1e9; }  // the clock of GPUStartTime too
+static uint64_t bits_in(long i, long a, long b) {  // those of word i from step a up to b
+    const long lo = MAX(a - i * 64, 0), hi = MIN(b - i * 64, 64);
+    return hi > lo ? ~0ull >> (64 - (hi - lo)) << lo : 0;
+}
+static void mark(word_t *words, double from, double to) {  // with lk
+    const long b = lround(to * 1e4), a = MAX(lround(from * 1e4), b - 64l * (WORDS - 1));
+    for (long i = a / 64; i * 64 < b; i++) {
+        word_t *w = &words[i % WORDS];
+        if (w->at < i) *w = (word_t){i, 0};
+        if (w->at == i) w->bits |= bits_in(i, a, b);
+    }
+}
+static bool marked(const word_t *words, const late_t *f, double *secs) {  // with lk; false: some of it is overwritten
+    const long a = lround(f->from * 1e4), b = lround(f->to * 1e4);
+    long n = 0;
+    for (long i = a / 64; i * 64 < b; i++) {
+        const word_t w = words[i % WORDS];
+        if (w.at > i) return false;
+        if (w.at == i) n += __builtin_popcountll(w.bits & bits_in(i, a, b));
+    }
+    *secs = n / 1e4;
+    return true;
 }
 // Global block (captures nothing).
 static void (^done)(id<MTLCommandBuffer>) = ^(id<MTLCommandBuffer> cb) {
@@ -225,15 +274,14 @@ static void (^done)(id<MTLCommandBuffer>) = ^(id<MTLCommandBuffer> cb) {
         const double s = a > gpu_last_end ? a : gpu_last_end;
         if (b > s) gpu_busy += b - s;
         if (b > gpu_last_end) gpu_last_end = b;
+        mark(gpu_on, a, b);
     }
     os_unfair_lock_unlock(&lk);
     if (err) note_error(cb, ne);
 };
 static void h_commit(id cb, SEL s) {
-    if (atomic_load_explicit(&diag_sampling, memory_order_relaxed)) {
-        atomic_fetch_add_explicit(&n_sent, 1, memory_order_relaxed);
-        ((void (*)(id, SEL, id))o_add_done)(cb, @selector(addCompletedHandler:), done);  // the real one, never another hook
-    }
+    atomic_fetch_add_explicit(&n_sent, 1, memory_order_relaxed);
+    ((void (*)(id, SEL, id))o_add_done)(cb, @selector(addCompletedHandler:), done);  // the real one, never another hook
     ((void (*)(id, SEL))o_commit)(cb, s);
 }
 static bool task_figures(task_vm_info_data_t *vi, task_events_info_data_t *ev) {  // about 0.4 us each; ev NULL: not wanted
@@ -249,11 +297,29 @@ static void causes(unsigned long c[CAUSES]) {
     c[MADE_PIPELINES] = atomic_load(&made_pipelines), c[MADE_TEXTURES] = atomic_load(&made_textures);
     c[READ_PAGES] = (unsigned)ev.pageins, c[DECOMPRESSED] = (unsigned)vi.decompressions;
 }
+// From a frame's present to when it is on the screen, in samples.
+enum { SHOWN = 4096 };
+static float shown[SHOWN];  // ms
+static int n_shown, n_dropped;
+static unsigned shown_sample = 1;  // the sample they are of; goes up when it is logged, and what is shown after that counts in none
+static void time_to_screen(id<CAMetalDrawable> drawable, unsigned sample) {
+    const double from = seconds();
+    [drawable addPresentedHandler:^(id<MTLDrawable> d) {
+        const double at = d.presentedTime;  // 0: it never was
+        os_unfair_lock_lock(&lk);
+        if (sample != shown_sample) {}
+        else if (at <= 0) n_dropped++;
+        else if (n_shown < SHOWN) shown[n_shown++] = (at - from) * 1000;
+        os_unfair_lock_unlock(&lk);
+    }];
+}
 static void count_frame(id drawable) {
     unsigned long c[CAUSES];
-    static unsigned long last_c[CAUSES];
+    static unsigned long last_c[CAUSES], last_buffers;
+    static double last_making, last_making_here;
     os_unfair_lock_lock(&lk);
     causes(c);  // under the lock: read before it, two threads presenting could store theirs in the wrong order
+    const unsigned long buffers = atomic_load(&made_buffers);
     static bool was_active;
     const unsigned long n = n_frames++;
     const uint64_t now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
@@ -262,19 +328,24 @@ static void count_frame(id drawable) {
     if (!front) n_background++;
     else if (last_present && was_active && ms <= 1000) {  // longer: the game wasn't presenting
         ft_hist[ms > 1 ? (int)(50 * log(ms)) : 0]++;
-        if (ms > SLOW_MS) {
-            bool any = false;
+        if (ms > LATE_MS) {
+            slow_t *const s = ms > SLOW_MS ? &slow : &mid;
+            late_t frame = {.from = last_present / 1e9, .to = now / 1e9, .sent = atomic_load(&n_sent)};
             for (int i = 0; i < CAUSES; i++) {
                 const unsigned long k = c[i] - last_c[i];
                 if (k < (i < READ_PAGES ? 1 : PAGES)) continue;
-                any = true, slow.with[i]++, slow.n[i] += k;
+                frame.work |= 1u << i, s->with[i]++, s->n[i] += k;
             }
-            slow.frames++, slow.none += !any;
+            s->frames++, s->none += !frame.work, s->buffers += buffers - last_buffers;
+            s->making += making - last_making, s->making_here += making_here - last_making_here;
+            late[n_late++ % LATE] = frame;
         }
     }
-    was_active = front, last_present = now;
+    was_active = front, last_present = now, last_buffers = buffers, last_making = making, last_making_here = making_here;
     memcpy(last_c, c, sizeof c);
     os_unfair_lock_unlock(&lk);
+    const unsigned sample = atomic_load(&diag_sampling);
+    if (sample) time_to_screen(drawable, sample);
     if (n % 64 == 0 && [drawable respondsToSelector:@selector(texture)]) {  // the size, now and then
         id<MTLTexture> t = [(id<CAMetalDrawable>)drawable texture];
         game_layer = [(id<CAMetalDrawable>)drawable layer];
@@ -469,13 +540,48 @@ static void log_gpu(void) {
     log_groups("grew the most", now, GPU_KINDS + GROUPS, true, t);
 }
 
-BOOST_RETAINED static id h_render_pipeline(id d, SEL s, MTLRenderPipelineDescriptor *p, NSError **e) {
+// With layer_scaling, the game's request for the pipeline that scales its picture up to the screen fails. The game then draws
+// into a drawable of its own resolution and macOS scales that (how-it-works.md). It asks once for each swap chain.
+static bool no_scale_pass;
+static bool scales_to_screen(MTLRenderPipelineDescriptor *p) {
+    @autoreleasepool {
+        return [p.vertexFunction.name isEqual:@"BackBufferScaleVS"] && [p.fragmentFunction.name isEqual:@"BackBufferCatmullRomPS"];
+    }
+}
+// Counts a call that made a pipeline, at its end: the frame it ends in is the one it made late.
+static void pipeline_made(double from) {
+    const double secs = seconds() - from;
+    os_unfair_lock_lock(&lk);
     diag_count(&made_pipelines);
-    return ((pipeline_fn)ORIG(o_render_pipeline))(d, s, p, e);
+    making += secs;
+    if (pthread_self() == drawable_thread) making_here += secs;
+    making_slow += secs * 1000 > MAKING_SLOW_MS, making_longest = MAX(making_longest, secs);
+    os_unfair_lock_unlock(&lk);
+}
+static void log_making(void) {  // and starts over
+    os_unfair_lock_lock(&lk);
+    const unsigned long n = making_slow;
+    const double longest = making_longest;
+    making_slow = 0, making_longest = 0;
+    os_unfair_lock_unlock(&lk);
+    if (longest) boost_log("boost: calls that made a pipeline since the last line: %lu over %d ms, the longest %.1f ms", n, MAKING_SLOW_MS, longest * 1000);
+}
+BOOST_RETAINED static id h_render_pipeline(id d, SEL s, MTLRenderPipelineDescriptor *p, NSError **e) {
+    if (no_scale_pass && scales_to_screen(p)) {
+        boost_log("boost: layer scaling: the game's last fullscreen pass is off, macOS scales the picture");
+        if (e) *e = [NSError errorWithDomain:@"poe2-mac-boost" code:1 userInfo:@{NSLocalizedDescriptionKey: @"layer_scaling is on in boost's settings.json"}];
+        return nil;
+    }
+    const double from = seconds();
+    id x = ((pipeline_fn)ORIG(o_render_pipeline))(d, s, p, e);
+    pipeline_made(from);
+    return x;
 }
 BOOST_RETAINED static id h_compute_pipeline(id d, SEL s, id<MTLFunction> f, NSError **e) {
-    diag_count(&made_pipelines);
-    return ((pipeline_fn)ORIG(o_compute_pipeline))(d, s, f, e);
+    const double from = seconds();
+    id x = ((pipeline_fn)ORIG(o_compute_pipeline))(d, s, f, e);
+    pipeline_made(from);
+    return x;
 }
 BOOST_RETAINED static id h_texture(id d, SEL s, MTLTextureDescriptor *t) {
     diag_count(&made_textures);
@@ -520,14 +626,54 @@ BOOST_RETAINED static id h_view(id b, SEL s, MTLTextureDescriptor *t, NSUInteger
     os_unfair_lock_unlock(&gpu_lk);
     return x;
 }
+// Small shared buffers by where the call that made them returns to, since the last line: those made_buffers counts, and those under
+// 64 KB. With gpu_lk.
+enum { MAKERS = 32, MAKERS_SHOWN = 4 };
+typedef struct { void *from; unsigned long n; unsigned long long bytes; } maker_t;
+static maker_t makers[2][MAKERS + 1];  // [1]: under 64 KB; the last of each: those from callers that don't fit
+static void note_small(NSUInteger length, void *from) {
+    maker_t *const m = makers[length < 64 << 10];
+    int i = 0;
+    os_unfair_lock_lock(&gpu_lk);
+    while (i < MAKERS && m[i].n && m[i].from != from) i++;
+    m[i].from = from, m[i].n++, m[i].bytes += length;
+    os_unfair_lock_unlock(&gpu_lk);
+}
+static int by_count(const void *a, const void *b) {
+    const unsigned long x = ((const maker_t *)a)->n, y = ((const maker_t *)b)->n;
+    return (x < y) - (x > y);
+}
+static void log_makers(void) {  // and starts over
+    maker_t now[2][MAKERS + 1];
+    os_unfair_lock_lock(&gpu_lk);
+    memcpy(now, makers, sizeof now);
+    memset(makers, 0, sizeof makers);
+    os_unfair_lock_unlock(&gpu_lk);
+    char out[2][700] = {"none", "none"};
+    for (int k = 0; k < 2; k++) {
+        const maker_t rest = now[k][MAKERS];
+        qsort(now[k], MAKERS, sizeof(maker_t), by_count);
+        for (int i = 0; i < MAKERS_SHOWN && now[k][i].n; i++) {
+            char from[120];
+            name_calls((void *[CALLS]){now[k][i].from}, from, sizeof from);
+            const size_t at = i ? strlen(out[k]) : 0;
+            snprintf(out[k] + at, sizeof out[k] - at, "%s%s x%lu %.1f MB", i ? ", " : "", from, now[k][i].n, now[k][i].bytes / 1048576.0);
+        }
+        const size_t at = strlen(out[k]);
+        if (rest.n) snprintf(out[k] + at, sizeof out[k] - at, ", table full: x%lu %.1f MB from other callers", rest.n, rest.bytes / 1048576.0);
+    }
+    if (now[0][0].n + now[1][0].n) boost_log("boost: small buffers made since the last line, by caller: %s; under 64 KB: %s", out[0], out[1]);
+}
 typedef id (*buffer_fn)(id, SEL, NSUInteger, MTLResourceOptions) BOOST_RETAINED;
 typedef id (*heap_fn)(id, SEL, MTLHeapDescriptor *) BOOST_RETAINED;
 BOOST_RETAINED static id h_buffer(id d, SEL s, NSUInteger n, MTLResourceOptions o) {
     id<MTLBuffer> x = ((buffer_fn)ORIG(o_buffer))(d, s, n, o);
     gpu_made(x, GPU_BUFFER, x.allocatedSize, 0, 0, 0);
-    pool_made(n, o);
+    if (x) pool_made(n, o);
+    if (x && !o && n >= 64 << 10 && n < BIG) diag_count(&made_buffers);
     Dl_info di;
     void *const caller = __builtin_return_address(0);
+    if (x && !o && n < BIG) note_small(n, caller);
     if (n >= BIG && !(o & MTLResourceStorageModeMask) && dladdr(caller, &di)) note_big(x, (uintptr_t)caller - (uintptr_t)di.dli_fbase);
     if (n > 64 << 20) note_large(n, o, caller);
     return x;
@@ -692,15 +838,22 @@ static void log_stay(void) {
 }
 static IMP o_next_drawable;
 static id h_next_drawable(id l, SEL s) {
+    const double from = seconds();
     id d = ((id (*)(id, SEL))ORIG(o_next_drawable))(l, s);
+    const double to = seconds();
+    os_unfair_lock_lock(&lk);
+    mark(in_next, from, to);
+    drawable_thread = pthread_self();
+    os_unfair_lock_unlock(&lk);
     diag_made(d, MADE_DRAWABLE, __builtin_return_address(0));
     if (d) diag_used(d);
     return d;
 }
 
 static id<MTLDevice> gpu;
-void diag_install(Class c, id<MTLDevice> dev) {
+void diag_install(Class c, id<MTLDevice> dev, bool layer_scaling) {
     gpu = dev;
+    no_scale_pass = layer_scaling;
     count_making(dev);
     Method m = class_getInstanceMethod(c, @selector(addCompletedHandler:));
     o_add_done = m ? method_getImplementation(m) : NULL;
@@ -778,16 +931,17 @@ static void log_sizes(unsigned long frames, unsigned long cut_debug, unsigned lo
               out, atomic_load(&last_w), atomic_load(&last_h), (double)cut_debug / frames, (double)cut_residency / frames);
 }
 
-typedef struct { double t, busy; unsigned long frames, background, cbs, errors, small, merged, conc, splits, cut_debug, cut_residency; slow_t slow; uint32_t ft[FT_BINS]; } snap_t;
+typedef struct { double t, busy; unsigned long frames, background, cbs, errors, small, merged, conc, splits, cut_debug, cut_residency, late, waits[WAITS], buffers; slow_t slow, mid; uint32_t ft[FT_BINS]; } snap_t;
 static snap_t snap(void) {
     snap_t s;
     s.t = CACurrentMediaTime();
     os_unfair_lock_lock(&lk);
-    s.busy = gpu_busy, s.frames = n_frames, s.background = n_background, s.cbs = n_cbs, s.errors = n_errors, s.slow = slow;
+    s.busy = gpu_busy, s.frames = n_frames, s.background = n_background, s.cbs = n_cbs, s.errors = n_errors, s.slow = slow, s.mid = mid, s.late = n_late;
+    memcpy(s.waits, waits, sizeof waits);
     memcpy(s.ft, ft_hist, sizeof s.ft);
     os_unfair_lock_unlock(&lk);
     s.small = atomic_load(&diag_small_passes), s.merged = atomic_load(&diag_merged_passes), s.conc = atomic_load(&diag_concurrent_encoders);
-    s.splits = atomic_load(&diag_splits);
+    s.splits = atomic_load(&diag_splits), s.buffers = atomic_load(&made_buffers);
     s.cut_debug = atomic_load(&diag_cut_debug), s.cut_residency = atomic_load(&diag_cut_residency);
     return s;
 }
@@ -837,14 +991,106 @@ static void frame_times(char *out, size_t size, const snap_t *a, const snap_t *b
     const unsigned long bg = b->background - a->background;
     if (bg) snprintf(out + strlen(out), size - strlen(out), " (without %lu frames in the background)", bg);
 }
-static void log_slow(const snap_t *a, const snap_t *b) {
-    const slow_t *x = &a->slow, *y = &b->slow;
-    if (y->frames == x->frames) return;
+static void name_causes(char *out, size_t size, const slow_t *x, const slow_t *y) {
 #define SLOW(i) y->with[i] - x->with[i], y->n[i] - x->n[i]
-    boost_log("boost: %lu frames over %d ms: %lu made pipelines (%lu), %lu made textures (%lu), %lu read from disk (%lu pages), "
-              "%lu decompressed memory (%lu pages), %lu none of these", y->frames - x->frames, SLOW_MS,
-              SLOW(MADE_PIPELINES), SLOW(MADE_TEXTURES), SLOW(READ_PAGES), SLOW(DECOMPRESSED), y->none - x->none);
+    snprintf(out, size, "%lu made pipelines (%lu), %lu made textures (%lu), %lu read from disk (%lu pages), "
+             "%lu decompressed memory (%lu pages), %lu none of these",
+             SLOW(MADE_PIPELINES), SLOW(MADE_TEXTURES), SLOW(READ_PAGES), SLOW(DECOMPRESSED), y->none - x->none);
 #undef SLOW
+}
+#define MAKING "; %.1f ms in calls that made a pipeline, %.1f of it on the thread that takes the drawables"
+#define MAKING_IN(k) (b->k.making - a->k.making) * 1000, (b->k.making_here - a->k.making_here) * 1000
+static void log_slow(const snap_t *a, const snap_t *b) {
+    if (b->slow.frames == a->slow.frames) return;
+    char by[300];
+    name_causes(by, sizeof by, &a->slow, &b->slow);
+    boost_log("boost: %lu frames over %d ms: %s" MAKING, b->slow.frames - a->slow.frames, SLOW_MS, by, MAKING_IN(slow));
+}
+// The late frames of a health or session line's period: the causes of those log_slow leaves out, and what all waited for.
+static void log_waits(const snap_t *a, const snap_t *b) {
+    if (b->mid.frames != a->mid.frames || b->slow.frames != a->slow.frames) {
+        char by[300];
+        name_causes(by, sizeof by, &a->mid, &b->mid);
+        boost_log("boost: %lu frames of %d to %d ms: %s; small buffers made: %lu in these, %lu in those over %d ms, %lu in all" MAKING,
+                  b->mid.frames - a->mid.frames, LATE_MS, SLOW_MS, by, b->mid.buffers - a->mid.buffers, b->slow.buffers - a->slow.buffers,
+                  SLOW_MS, b->buffers - a->buffers, MAKING_IN(mid));
+    }
+    unsigned long n[WAITS], sum = 0;
+    for (int i = 0; i < WAITS; i++) sum += n[i] = b->waits[i] - a->waits[i];
+    if (sum) boost_log("boost: %lu frames over %d ms waited for: CPU %lu, GPU %lu, drawable %lu, unknown %lu", sum, LATE_MS, n[ON_CPU], n[ON_GPU], n[ON_DRAWABLE], n[UNKNOWN]);
+}
+// What a late frame waited for. The GPU, busy nearly all the time: the game then often waits in nextDrawable too, for the GPU.
+static int waited_for(const late_t *f) {
+    const double t = f->to - f->from;
+    return !f->known ? UNKNOWN : f->gpu > 0.9 * t ? ON_GPU : f->wait > 0.5 * t ? ON_DRAWABLE : ON_CPU;
+}
+// The late frames between two snapshots, with their gpu and wait. Not known: some is overwritten, because this runs too late, or
+// the GPU hasn't finished as many command buffers as were committed by the frame's end. Leaves out frames that are overwritten.
+static int late_frames(late_t f[LATE], const snap_t *a, const snap_t *b) {
+    int n = 0;
+    for (unsigned long i = a->late; i < b->late; i++) {
+        os_unfair_lock_lock(&lk);  // for each frame, so that no thread of the game waits long
+        if (n_late - i <= LATE) {
+            late_t *x = &f[n++];
+            *x = late[i % LATE];
+            x->known = marked(gpu_on, x, &x->gpu) && marked(in_next, x, &x->wait) && n_cbs >= x->sent;
+        }
+        os_unfair_lock_unlock(&lk);
+    }
+    return n;
+}
+// Counts the late frames between two snapshots LATE_SECS apart, and logs a line when there are LATE_LOGGED or more. At most
+// LATE_LINES lines in a row, and then one for every 3 periods. A period with fewer late frames gives one line back.
+#define LATE_SECS 10.0
+enum { LATE_LOGGED = 5, LATE_LINES = 60 };
+static void log_late(const snap_t *a, const snap_t *b) {
+    static int lines = LATE_LINES, left_out;  // one thread at a time: report_late's
+    late_t f[LATE], worst = {.from = b->t, .to = b->t};
+    const int n = (int)(b->late - a->late), kept = late_frames(f, a, b);
+    int by[WAITS] = {[UNKNOWN] = n - kept}, with[CAUSES] = {0};
+    for (int i = 0; i < kept; i++) by[waited_for(&f[i])]++;
+    os_unfair_lock_lock(&lk);
+    for (int i = 0; i < WAITS; i++) waits[i] += by[i];
+    os_unfair_lock_unlock(&lk);
+    if (n < LATE_LOGGED) { lines = MIN(lines + 1, LATE_LINES); return; }
+    if (lines) lines--;
+    else if (left_out < 2) { left_out++; return; }
+    for (int i = 0; i < kept; i++) {
+        if (f[i].to - f[i].from > worst.to - worst.from) worst = f[i];
+        for (int k = 0; k < CAUSES; k++) with[k] += f[i].work >> k & 1;
+    }
+    const time_t at = time(NULL) - (time_t)(seconds() - worst.to);
+    struct tm tm;
+    char clock[16], more[48] = "";
+    strftime(clock, sizeof clock, "%H:%M:%S", localtime_r(&at, &tm));
+    if (left_out) snprintf(more, sizeof more, "; %d lines like this left out before", left_out);
+    left_out = 0;
+    boost_log("boost: %d frames over %d ms in %.0f s: %.1f fps, worst %.1f ms at %s (GPU busy %.1f, in nextDrawable %.1f); waited for: CPU %d, GPU %d, "
+              "drawable %d, unknown %d; %d made pipelines, %d made textures, %d read from disk, %d decompressed memory%s", n, LATE_MS, b->t - a->t,
+              (b->frames - a->frames) / (b->t - a->t), (worst.to - worst.from) * 1000, clock, worst.gpu * 1000, worst.wait * 1000, by[ON_CPU], by[ON_GPU],
+              by[ON_DRAWABLE], by[UNKNOWN], with[MADE_PIPELINES], with[MADE_TEXTURES], with[READ_PAGES], with[DECOMPRESSED], more);
+}
+// Logs them some frames after b, when the GPU has finished them, one report at a time however late they run.
+static void report_late(snap_t a, snap_t b, double secs) {
+    static dispatch_queue_t q;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ q = dispatch_queue_create("boost.late", dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_UTILITY, 0)); });
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(secs * NSEC_PER_SEC)), q, ^{ log_late(&a, &b); });
+}
+static int by_value(const void *a, const void *b) {
+    const float x = *(const float *)a, y = *(const float *)b;
+    return (x > y) - (x < y);
+}
+static void log_shown(void) {  // the sample's, and starts over
+    static float ms[SHOWN];    // one thread at a time: the health timer's
+    os_unfair_lock_lock(&lk);
+    const int n = n_shown, dropped = n_dropped;
+    memcpy(ms, shown, n * sizeof *ms);
+    n_shown = n_dropped = 0, shown_sample++;
+    os_unfair_lock_unlock(&lk);
+    if (!n) return;
+    qsort(ms, n, sizeof *ms, by_value);
+    boost_log("boost: from present to screen: median %.1f / 99%% %.1f ms (%d frames, %d never shown)", ms[n / 2], ms[n * 99 / 100], n, dropped);
 }
 // Memory by what it is for, as `vmmap` shows it: dirty and compressed pages, by the tag of their region.
 enum { TAGS = 256, TAGS_SHOWN = 6 };
@@ -904,6 +1150,15 @@ static void log_footprint(void) {
     boost_log("boost: footprint by use: graphics %.2f GB; dirty and compressed by tag: %s (%lu regions in %.1f ms)",
               (vi.ledger_tag_graphics_footprint + vi.ledger_tag_graphics_footprint_compressed) / 1073741824.0, tags, regions, (t1 - t0) / 1e6);
 }
+// The walk can hold up page faults of the game's threads. So the first time, and then only while the game is in the background or
+// 30 minutes after the last one, less a minute because the health timer isn't exact.
+static void log_footprint_if_due(void) {
+    static double last;  // one thread at a time: the health timer's
+    const double t = seconds();
+    if (last && atomic_load(&active) && t - last < 29 * 60) return;
+    last = t;
+    log_footprint();
+}
 static void log_memory(void) {
     task_vm_info_data_t vi = {0};
     task_figures(&vi, NULL);
@@ -948,29 +1203,39 @@ static void log_health(const char *what, snap_t a, snap_t b, double g_secs, unsi
 static snap_t start_snap, prev_snap;
 static double tot_g_secs, tot_g_busy;  // all samples, for the session line
 static unsigned long tot_g_frames, tot_g_cbs;
-static dispatch_source_t cfg_timer, health_timer;  // kept for the life of the game
+static dispatch_source_t cfg_timer, health_timer, late_timer;  // kept for the life of the game
 static void session_summary(void) {
     static atomic_bool once;
     if (atomic_exchange(&once, true) || !start_snap.t) return;
-    log_health("session", start_snap, snap(), tot_g_secs, tot_g_frames, tot_g_busy, tot_g_cbs);
+    const snap_t now = snap();
+    log_health("session", start_snap, now, tot_g_secs, tot_g_frames, tot_g_busy, tot_g_cbs);
+    log_waits(&start_snap, &now);
 }
 // Main queue: samples the GPU for SAMPLE_SECS, then logs the health line for the period since the last one.
 static void sample_and_log(void) {
     const snap_t s0 = snap();
     stay_begin();
-    atomic_store(&diag_sampling, true);
+    os_unfair_lock_lock(&lk);
+    const unsigned sample = shown_sample;
+    os_unfair_lock_unlock(&lk);
+    atomic_store(&diag_sampling, sample);
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(SAMPLE_SECS * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        atomic_store(&diag_sampling, false);
+        atomic_store(&diag_sampling, 0);
         const snap_t s1 = snap();
         const double gs = s1.t - s0.t, gb = s1.busy - s0.busy;
         const unsigned long gf = s1.frames - s0.frames, gc = s1.cbs - s0.cbs;
         tot_g_secs += gs, tot_g_busy += gb, tot_g_frames += gf, tot_g_cbs += gc;
-        log_health("health", prev_snap, s1, gs, gf, gb, gc);
+        const snap_t before = prev_snap;
+        log_health("health", before, s1, gs, gf, gb, gc);
         log_sizes(gf, s1.cut_debug - s0.cut_debug, s1.cut_residency - s0.cut_residency);
         log_memory();
         log_window();
         dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-            log_footprint();
+            log_waits(&before, &s1);
+            log_making();
+            log_shown();
+            log_makers();
+            log_footprint_if_due();
             log_gpu();
             pool_log();
             log_stay();
@@ -1024,6 +1289,15 @@ void diag_start(boost_settings_t s, bool on) {
     dispatch_source_set_event_handler(h, ^{ sample_and_log(); });
     dispatch_resume(h);
     health_timer = h;
+    dispatch_source_t t = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_global_queue(QOS_CLASS_UTILITY, 0));
+    dispatch_source_set_timer(t, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(LATE_SECS * NSEC_PER_SEC)), (uint64_t)(LATE_SECS * NSEC_PER_SEC), NSEC_PER_SEC / 10);
+    dispatch_source_set_event_handler(t, ^{
+        static snap_t last;
+        const snap_t a = last.t ? last : start_snap, b = last = snap();
+        report_late(a, b, 0.5);
+    });
+    dispatch_resume(t);
+    late_timer = t;
     atexit(session_summary);
     [nc addObserverForName:NSApplicationWillTerminateNotification object:nil queue:nil
                 usingBlock:^(NSNotification *n) { (void)n; session_summary(); }];

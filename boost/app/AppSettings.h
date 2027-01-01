@@ -8,7 +8,8 @@ NSArray<NSString *> *PBSettingKeys(void);
 NSString *PBSettingsPath(void);  // <install folder>/settings.json
 // Each key: on unless the file holds the JSON value false for it (as the library reads it).
 NSDictionary<NSString *, NSNumber *> *PBSettingsRead(void);
-// Writes all six keys (missing ones on) atomically; creates the folder if needed. NO with a reason on failure.
+// Writes all six keys (missing ones on) atomically; creates the folder if needed. NO with a reason on failure. Other keys
+// in the file stay: layer_scaling is set only there.
 BOOL PBSettingsWrite(NSDictionary<NSString *, NSNumber *> *values, NSString **why);
 
 // The app's palette: a charcoal tile and boost's blue.

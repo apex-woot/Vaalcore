@@ -9,19 +9,21 @@ NSString *PBSettingsPath(void) { return [SLFolder(SLBoost) stringByAppendingPath
 
 static BOOL isBool(id v) { return [v isKindOfClass:[NSNumber class]] && CFGetTypeID((__bridge CFTypeRef)v) == CFBooleanGetTypeID(); }
 
-NSDictionary<NSString *, NSNumber *> *PBSettingsRead(void) {
+static NSDictionary *inFile(void) {
     NSData *d = [NSData dataWithContentsOfFile:PBSettingsPath()];
     id root = d ? [NSJSONSerialization JSONObjectWithData:d options:0 error:NULL] : nil;
+    return [root isKindOfClass:[NSDictionary class]] ? root : @{};
+}
+
+NSDictionary<NSString *, NSNumber *> *PBSettingsRead(void) {
+    NSDictionary *file = inFile();
     NSMutableDictionary *out = [NSMutableDictionary dictionary];
-    for (NSString *k in PBSettingKeys()) {
-        id v = [root isKindOfClass:[NSDictionary class]] ? root[k] : nil;
-        out[k] = @(isBool(v) ? [v boolValue] : YES);
-    }
+    for (NSString *k in PBSettingKeys()) out[k] = @(isBool(file[k]) ? [file[k] boolValue] : YES);
     return out;
 }
 
 BOOL PBSettingsWrite(NSDictionary<NSString *, NSNumber *> *values, NSString **why) {
-    NSMutableDictionary *all = [NSMutableDictionary dictionary];
+    NSMutableDictionary *all = [inFile() mutableCopy];
     for (NSString *k in PBSettingKeys()) all[k] = values[k] ? @([values[k] boolValue]) : @YES;
     NSError *e = nil;
     NSData *d = [NSJSONSerialization dataWithJSONObject:all options:NSJSONWritingPrettyPrinted | NSJSONWritingSortedKeys error:&e];

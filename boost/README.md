@@ -128,6 +128,10 @@ Nothing to do while playing. Open the app to see its status, **Show Log** to see
 Changes apply the next time the game starts. The app saves them in
 `~/Library/Application Support/poe2-mac-boost/settings.json`; use the window rather than editing that file.
 
+One part is off and has no switch in the window. **Layer scaling** lets macOS scale the picture up to the screen when the game is
+fullscreen at a lower resolution, in place of the game's own last render step. This should free GPU time, and the picture gets a little
+softer. To turn it on, add `"layer_scaling": true` to that file.
+
 **Notch fullscreen size** only acts in fullscreen or borderless fullscreen. On a MacBook with a notch, it makes the
 game render at the size your screen actually shows below the notch:
 
@@ -195,8 +199,8 @@ seen working across a real game update yet. To check, look in `~/Library/Logs/po
 The restart should add two new "loaded" lines. If they aren't there, quit the game and open the app again.
 
 **To turn parts off,** create or edit `~/Library/Application Support/poe2-mac-boost/settings.json`, then restart the game
-through the app. Without this file, every part is on. A part you leave out of the file is also on. This example turns off
-only the notch fix:
+through the app. Without this file, every part but `layer_scaling` is on, and so is a part you leave out of the file. This example turns
+off only the notch fix:
 
 ```json
 {
@@ -205,7 +209,8 @@ only the notch fix:
   "notch": false,
   "small_passes": true,
   "merge_passes": true,
-  "trim_memory": true
+  "trim_memory": true,
+  "layer_scaling": false
 }
 ```
 

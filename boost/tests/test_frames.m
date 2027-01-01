@@ -12,12 +12,17 @@ static int failures;
 #define CHECK(c) do { if (!(c)) { printf("  FAIL %s:%d %s\n       %s\n", __FILE__, __LINE__, #c, line); failures++; } } while (0)
 
 static char line[1200], all[8192];  // the last line, and all since all was emptied
+static _Atomic int logging, overlaps, logged;  // calls of boost_log going on, those that began during another, and all
+static bool slow_log;
 void boost_log(const char *fmt, ...) {
+    if (atomic_fetch_add(&logging, 1)) overlaps++;
+    if (slow_log) usleep(2000);
     va_list ap;
     va_start(ap, fmt);
     vsnprintf(line, sizeof line, fmt, ap);
     va_end(ap);
     strlcat(all, line, sizeof all);
+    logging--, logged++;
 }
 void passes_kept(unsigned long *t, unsigned long *v, unsigned long long *b) { *t = *v = 0, *b = 0; }
 void pool_made(size_t length, size_t options) { (void)length; (void)options; }
@@ -40,16 +45,100 @@ static bool says(double median, double p99, double worst, unsigned long hitches)
     return ok;
 }
 
+// A command buffer that is only its times. Another thread may use it once it is committed, so after that boost may only in its handler.
+@interface Sent : NSObject {
+@public
+    double from, to;
+    bool committed;
+    void (^handler)(id);
+}
+@end
+static int touched;  // uses that weren't allowed
+static bool in_handler;
+static void use(Sent *c) { touched += c->committed && !in_handler; }
+@implementation Sent
+- (MTLCommandBufferStatus)status { use(self); return MTLCommandBufferStatusCompleted; }
+- (CFTimeInterval)GPUStartTime { use(self); return from; }
+- (CFTimeInterval)GPUEndTime { use(self); return to; }
+@end
+static double now(void) { return clock_ns / 1e9; }
+static void add_done(Sent *c, SEL s, void (^block)(id)) { (void)s; use(c); c->handler = block; }
+static void commit(Sent *c, SEL s) { (void)s; use(c); c->committed = true; }
+static Sent *sent_from(double from, double to) {  // ms from now
+    Sent *c = [Sent new];
+    c->from = now() + from / 1000, c->to = now() + to / 1000;
+    h_commit(c, @selector(commit));
+    return c;
+}
+static void finish(Sent *c) {
+    in_handler = true;
+    c->handler(c);
+    in_handler = false;
+}
+// A drawable that is shown when the test says: at once, or later.
+@interface Shown : NSObject
+@property CFTimeInterval presentedTime;
+@property NSMutableArray *later;  // the blocks, for the test to call
+@end
+@implementation Shown
+- (void)addPresentedHandler:(void (^)(id))block {
+    if (self.later) [self.later addObject:block];
+    else block(self);
+}
+@end
+static double waiting;  // ms in nextDrawable
+static id no_drawable(id l, SEL s) { (void)l; (void)s; clock_ns += (unsigned long long)(waiting * 1e6); return nil; }
+static void wait_for_drawable(double ms) {
+    waiting = ms;
+    (void)h_next_drawable(nil, @selector(nextDrawable));
+}
+// A call that makes a pipeline and takes this long, on this thread or another.
+static bool present_first;  // a frame is presented 1 ms into it
+BOOST_RETAINED static id new_pipeline(id d, SEL s, id p, NSError **e) {
+    (void)d; (void)s; (void)e;
+    if (present_first) frames(1, 1);
+    clock_ns += (unsigned long long)([p doubleValue] * 1e6);
+    return [NSObject new];
+}
+static void *make_render(void *ms) { (void)h_render_pipeline(nil, NULL, (id)@(*(double *)ms), NULL); return NULL; }
+static void *make_compute(void *ms) { (void)h_compute_pipeline(nil, NULL, (id)@(*(double *)ms), NULL); return NULL; }
+static void elsewhere(void *(*make)(void *), double ms) {
+    pthread_t t;
+    pthread_create(&t, NULL, make, &ms);
+    pthread_join(t, NULL);
+}
+static void period(snap_t a) {  // of 10 s, up to now
+    snap_t b = snap();
+    b.t = a.t + 10;
+    all[0] = 0;
+    log_late(&a, &b);
+}
+
 // A colour target that is only a size.
 @interface Tex : NSObject
 @property NSUInteger width, height;
 @end
 @implementation Tex
 @end
-BOOST_RETAINED static id new_sized(id d, SEL s, NSUInteger n, MTLResourceOptions o) { (void)d; (void)s; (void)n; (void)o; return nil; }
+@interface Sized : NSObject
+@property NSUInteger allocatedSize;
+@end
+@implementation Sized
+@end
+static bool no_memory;
+BOOST_RETAINED static id new_sized(id d, SEL s, NSUInteger n, MTLResourceOptions o) {
+    (void)d; (void)s; (void)o;
+    Sized *b = no_memory ? nil : [Sized new];
+    b.allocatedSize = n;
+    return b;
+}
 __attribute__((noinline)) static void large(int count, NSUInteger mb, NSUInteger step, MTLResourceOptions o) {
 #pragma clang loop unroll(disable)
     for (int i = 0; i < count; i++) h_buffer(nil, NULL, (mb + i * step) << 20, o);  // one place
+}
+__attribute__((noinline)) static void small(int count, NSUInteger length, MTLResourceOptions o) {
+#pragma clang loop unroll(disable)
+    for (int i = 0; i < count; i++) h_buffer(nil, NULL, length, o);  // another
 }
 static void sized_pass(NSUInteger w, NSUInteger h, NSUInteger level) {
     Tex *t = [Tex new];
@@ -169,6 +258,232 @@ int main(void) {
         CHECK(l && sscanf(l, "boost: %lu frames over 50 ms: %lu made pipelines (%lu), %lu made textures (%lu)", &n, &fp, &p, &ft, &t) == 5);
         CHECK(fp == 1 && p == 7 && ft == 2 && t == 5);
         printf("  ok   slow_frames_by_cause\n");
+
+        // The same for frames of 25 to 50 ms, on a line of their own.
+        const snap_t m = snap();
+        o_buffer = (IMP)new_sized;
+        made_pipelines += 3;
+        h_buffer(nil, NULL, 1 << 20, 0);
+        frames(1, 25);  // not over it
+        made_textures += 4;
+        for (int i = 0; i < 6; i++) h_buffer(nil, NULL, 64 << 10, 0);
+        h_buffer(nil, NULL, 16 << 20, 0), h_buffer(nil, NULL, 1 << 10, 0), h_buffer(nil, NULL, 1 << 20, MTLResourceStorageModePrivate);  // none is small
+        frames(1, 30);
+        h_buffer(nil, NULL, 1 << 20, 0), h_buffer(nil, NULL, 1 << 20, 0);
+        made_pipelines++;
+        frames(1, 80);
+        frames(2, 49);
+        const snap_t m1 = snap();
+        all[0] = 0;
+        log_waits(&m, &m1);
+        CHECK(!strcmp(all, "boost: 3 frames of 25 to 50 ms: 0 made pipelines (0), 1 made textures (4), 0 read from disk (0 pages), 0 decompressed memory (0 pages), "
+                           "2 none of these; small buffers made: 6 in these, 2 in those over 50 ms, 9 in all; 0.0 ms in calls that made a pipeline, 0.0 of it on the thread that takes the drawables"));
+        all[0] = 0;
+        log_health("health", m, m1, 0, 0, 0, 0);
+        CHECK(strstr(all, "boost: 1 frames over 50 ms: 1 made pipelines (1), 0 made textures (0),"));
+        all[0] = 0;
+        log_waits(&m1, &m1);
+        CHECK(!all[0]);
+        h_buffer(nil, NULL, 1 << 20, 0);
+        no_memory = true;
+        h_buffer(nil, NULL, 1 << 20, 0);  // not made
+        no_memory = false;
+        frames(1, 80);  // no frame of 25 to 50 ms, but its buffers count
+        const snap_t m2 = snap();
+        log_waits(&m1, &m2);
+        CHECK(strstr(all, "boost: 0 frames of 25 to 50 ms: 0 made pipelines (0),") == all && strstr(all, "small buffers made: 0 in these, 1 in those over 50 ms, 1 in all"));
+        printf("  ok   late_frames_by_cause\n");
+
+        // What late frames waited for.
+        o_add_done = (IMP)add_done, o_commit = (IMP)commit, o_next_drawable = (IMP)no_drawable;
+        frames(1, 10);
+        const snap_t w = snap();
+        Sent *c1 = sent_from(0, 20), *c2 = sent_from(10, 70);  // busy for 70 ms: a frame of 40 and most of one of 30
+        frames(1, 40);
+        frames(1, 30);
+        frames(10, 10);
+        wait_for_drawable(30);  // a frame of 35
+        frames(1, 5);
+        wait_for_drawable(10);  // a frame of 45, the CPU's
+        frames(1, 35);
+        made_textures++;
+        Sent *c3 = sent_from(0, 20), *c4 = sent_from(10, 20);  // both at once: 20 ms
+        frames(1, 60);
+        frames(4, 10);
+        finish(c1), finish(c2), finish(c3), finish(c4);
+        period(w);
+        CHECK(!strncmp(all, "boost: 5 frames over 25 ms in 10 s: 1.9 fps, worst 60.0 ms at ", 62));
+        CHECK(strstr(all, " (GPU busy 20.0, in nextDrawable 0.0); waited for: CPU 2, GPU 2, drawable 1, unknown 0; 0 made pipelines, 1 made textures, 0 read from disk, 0 decompressed memory"));
+        const snap_t w1 = snap();
+        all[0] = 0;
+        log_waits(&w, &w1);
+        CHECK(strstr(all, "boost: 5 frames over 25 ms waited for: CPU 2, GPU 2, drawable 1, unknown 0"));
+        frames(4, 30);
+        period(w1);
+        const snap_t w2 = snap();
+        CHECK(!all[0] && w2.waits[ON_CPU] - w1.waits[ON_CPU] == 4);  // too few for a line, but counted
+        printf("  ok   what_late_frames_waited_for\n");
+
+        // Time in the calls that make a pipeline.
+        o_render_pipeline = o_compute_pipeline = (IMP)new_pipeline;
+        all[0] = 0;
+        log_making();
+        CHECK(!all[0]);  // none made
+        const snap_t p0 = snap();
+        make_render(&(double){4});
+        frames(1, 6);  // not late: only counted for the longest and those over 5 ms
+        make_render(&(double){20}), make_compute(&(double){6});
+        elsewhere(make_render, 3);
+        frames(1, 6);  // 35 ms
+        make_compute(&(double){1});
+        elsewhere(make_compute, 60.5);
+        frames(1, 2);  // 63.5 ms
+        frames(1, 30);
+        const snap_t p1 = snap();
+        all[0] = 0;
+        log_waits(&p0, &p1);
+        CHECK(strstr(all, "boost: 2 frames of 25 to 50 ms: 1 made pipelines (3),") == all);
+        CHECK(strstr(all, " in all; 29.0 ms in calls that made a pipeline, 26.0 of it on the thread that takes the drawables"));
+        all[0] = 0;
+        log_slow(&p0, &p1);
+        CHECK(strstr(all, "boost: 1 frames over 50 ms: 1 made pipelines (2),") == all);
+        CHECK(strstr(all, " none of these; 61.5 ms in calls that made a pipeline, 1.0 of it on the thread that takes the drawables"));
+        all[0] = 0;
+        log_making();
+        CHECK(!strcmp(all, "boost: calls that made a pipeline since the last line: 3 over 5 ms, the longest 60.5 ms"));
+        all[0] = 0;
+        log_making();
+        CHECK(!all[0]);  // it started over
+        present_first = true;
+        make_render(&(double){40});
+        frames(1, 0);
+        const snap_t p2 = snap();
+        log_waits(&p1, &p2);  // it made the frame late that it ends in, not the one it began in
+        CHECK(strstr(all, "boost: 1 frames of 25 to 50 ms: 1 made pipelines (1),") == all && strstr(all, " in all; 41.0 ms in calls that made a pipeline, 41.0 of it"));
+        printf("  ok   time_making_pipelines\n");
+
+        // A wait in nextDrawable during a present counts in both frames.
+        const snap_t v = snap();
+        const double began = now();
+        frames(1, 40);
+        clock_ns += 10000000;
+        mark(in_next, began + 0.01, now());
+        frames(1, 20);
+        late_t f[LATE];
+        const snap_t v1 = snap();
+#define NEAR(x, ms) (fabs((x) * 1000 - (ms)) < 0.11)
+        CHECK(late_frames(f, &v, &v1) == 2 && NEAR(f[0].wait, 30) && NEAR(f[1].wait, 10));
+        // Two threads that wait at the same time: 12 ms of 40, not 24.
+        mark(in_next, now(), now() + 0.012), mark(in_next, now(), now() + 0.012);
+        frames(1, 40);
+        const snap_t v2 = snap();
+        CHECK(late_frames(f, &v1, &v2) == 1 && NEAR(f[0].wait, 12) && waited_for(&f[0]) == ON_CPU);
+        // The GPU runs and finishes the second one first: busy all the time.
+        c1 = sent_from(20, 40), c2 = sent_from(0, 20);
+        finish(c1), finish(c2);
+        frames(1, 40);
+        const snap_t v3 = snap();
+        CHECK(late_frames(f, &v2, &v3) == 1 && NEAR(f[0].gpu, 40) && waited_for(&f[0]) == ON_GPU);
+        // The GPU stalls, and the game commits nothing after it: not known until it has finished.
+        c1 = sent_from(0, 700);
+        frames(1, 700);
+        const snap_t v4 = snap();
+        CHECK(late_frames(f, &v3, &v4) == 1 && waited_for(&f[0]) == UNKNOWN);
+        finish(c1);
+        CHECK(late_frames(f, &v3, &v4) == 1 && NEAR(f[0].gpu, 700) && waited_for(&f[0]) == ON_GPU);
+        CHECK(!touched);
+        printf("  ok   times_of_late_frames\n");
+
+        // Data that is overwritten when the report runs. Not by the 10.5 s until then, at 300 fps with 10 command buffers each.
+        c1 = sent_from(0, 40);
+        finish(c1);
+        frames(1, 40);
+        const snap_t v5 = snap();
+        for (int i = 0; i < 3150; i++) {
+            for (int k = 0; k < 10; k++) @autoreleasepool { finish(sent_from(k * 0.3, k * 0.3 + 0.3)); }
+            frames(1, 1000 / 300.0);
+        }
+        CHECK(late_frames(f, &v4, &v5) == 1 && NEAR(f[0].gpu, 40) && waited_for(&f[0]) == ON_GPU);
+        mark(gpu_on, now(), now() + 20);  // 30 s after it: what the GPU did then
+        CHECK(late_frames(f, &v4, &v5) == 1 && waited_for(&f[0]) == UNKNOWN);
+        clock_ns += 30000000000;
+        frames(1, 10);
+        const snap_t v6 = snap();
+        frames(3, 30);
+        frames(2, 60);
+        const snap_t v7 = snap();
+        frames(LATE - 2, 30);  // and the first 3 frames themselves
+        all[0] = 0;
+        log_late(&v6, &v7);
+        CHECK(strstr(all, "boost: 5 frames over 25 ms in ") == all && strstr(all, "worst 60.0 ms") && strstr(all, "waited for: CPU 2, GPU 0, drawable 0, unknown 3;"));
+        printf("  ok   lost_data_is_unknown\n");
+
+        // Reports that fall due together run one after the other.
+        slow_log = true;
+        const int before = logged;
+        overlaps = 0;
+        for (int i = 0; i < 20; i++) {
+            const snap_t p = snap();
+            frames(5, 30);
+            report_late(p, snap(), 0);
+        }
+        for (int i = 0; i < 500 && logged < before + 20; i++) usleep(10000);
+        CHECK(logged == before + 20 && !overlaps);
+        slow_log = false;
+        printf("  ok   reports_one_at_a_time\n");
+
+        // An hour of late frames: 60 lines, then one for every 3 periods. Before it, quiet periods gave all lines back.
+        for (int i = 0; i < 70; i++) period(snap());
+        int late_lines = 0;
+        for (int i = 0; i < 360; i++) {
+            const snap_t p = snap();
+            frames(5, 30);
+            period(p);
+            late_lines += all[0] != 0;
+            if (i == 59) CHECK(late_lines == 60 && !strstr(all, "left out"));
+            if (i == 61) CHECK(late_lines == 60);
+        }
+        CHECK(late_lines == 60 + 100 && strstr(line, " decompressed memory; 2 lines like this left out before"));
+        printf("  ok   lines_of_late_frames_are_limited\n");
+
+        // From present to screen: 1 to 200 ms, and 3 never shown.
+        Shown *shows = [Shown new];
+        frames(1, 10);
+        while (n_frames % 64 == 0) frames(1, 10);  // that one asks the drawable its texture
+        for (int i = 0; i < 206; i++) {
+            diag_sampling = i < 3 ? 0 : shown_sample;
+            shows.presentedTime = i < 6 ? 0 : now() + 0.01 + (206 - i) / 1000.0;
+            clock_ns += 10000000;
+            h_present(shows, @selector(present));
+        }
+        diag_sampling = 0;
+        all[0] = 0;
+        log_shown();
+        CHECK(!strcmp(all, "boost: from present to screen: median 101.0 / 99% 199.0 ms (200 frames, 3 never shown)"));
+        all[0] = 0;
+        log_shown();
+        CHECK(!all[0]);  // it started over
+        // Shown after its sample was logged: in none.
+        shows.later = [NSMutableArray array];
+        const unsigned old = diag_sampling = shown_sample;
+        for (int i = 0; i < 3; i++) clock_ns += 10000000, h_present(shows, @selector(present));
+        shows.presentedTime = now() + 0.5;
+        ((void (^)(id))shows.later[0])(shows);
+        log_shown();
+        CHECK(strstr(all, " (1 frames, 0 never shown)"));
+        ((void (^)(id))shows.later[1])(shows);
+        shows.presentedTime = 0;
+        ((void (^)(id))shows.later[2])(shows);
+        time_to_screen((id)shows, old);  // a present that began in that sample, held up until the next
+        diag_sampling = shown_sample;
+        shows.later = nil, shows.presentedTime = now() + 0.02;
+        clock_ns += 10000000;
+        h_present(shows, @selector(present));
+        diag_sampling = 0;
+        all[0] = 0;
+        log_shown();
+        CHECK(!strcmp(all, "boost: from present to screen: median 10.0 / 99% 10.0 ms (1 frames, 0 never shown)"));
+        printf("  ok   from_present_to_screen\n");
 
         // A mapped file whose pages are thrown away and read again: 8 MB, then 160 KB, too little to count.
         const size_t size = 8 << 20;
@@ -341,7 +656,7 @@ int main(void) {
         all[0] = 0;
         log_gpu();
         CHECK(strstr(all, "0.00 GB of it used by 0 buffers and textures"));
-        CHECK(strstr(all, "569 textures") && strstr(all, "other textures x56 56 MB"));
+        CHECK(strstr(all, "569 textures") && strstr(all, "other textures x60 60 MB"));
         os_unfair_lock_lock(&gpu_lk);
         group_for(GPU_TEXTURE, 2048, 2048, 70)->born += 600;
         os_unfair_lock_unlock(&gpu_lk);
@@ -397,6 +712,50 @@ int main(void) {
         for (const char *l = all; (l = strstr(l, "boost: ")); l++) lines++;
         CHECK(lines == 6);
         printf("  ok   large_buffers\n");
+
+        // Small buffers by caller: 64 KB up to 16 MB, and under 64 KB. Private ones, large ones and those not made don't count.
+        log_makers();
+        small(3, 1 << 20, 0), small(5, 32 << 10, 0), small(2, 64 << 10, 0);
+        large(4, 2, 0, 0);
+        small(9, 1 << 20, MTLResourceStorageModePrivate), small(9, 16 << 20, 0);
+        no_memory = true;
+        small(9, 1 << 20, 0);
+        no_memory = false;
+        all[0] = 0;
+        log_makers();
+        unsigned long at[3] = {0};
+        CHECK(sscanf(all, "boost: small buffers made since the last line, by caller: test_frames+0x%lx x5 3.1 MB, test_frames+0x%lx x4 8.0 MB; "
+                          "under 64 KB: test_frames+0x%lx x5 0.2 MB", &at[0], &at[1], &at[2]) == 3 && at[0] == at[2] && at[0] != at[1]);
+        CHECK(strstr(all, "x4 8.0 MB; under") && strstr(all, "x5 0.2 MB") && !strstr(all, "full"));
+        for (uintptr_t i = 1; i <= MAKERS + 3; i++)
+            for (uintptr_t k = 0; k < i; k++) note_small(1 << 20, (void *)i);
+        all[0] = 0;
+        log_makers();  // the 4 with the most, and 33 + 34 + 35 past the table
+        CHECK(!strcmp(all, "boost: small buffers made since the last line, by caller: 0x20 x32 32.0 MB, 0x1f x31 31.0 MB, 0x1e x30 30.0 MB, 0x1d x29 29.0 MB, "
+                           "table full: x102 102.0 MB from other callers; under 64 KB: none"));
+        all[0] = 0;
+        log_makers();
+        CHECK(!all[0]);  // it started over
+        printf("  ok   small_buffers_by_caller\n");
+
+        // The walk over all memory: the first time, in the background, and every 30 minutes.
+        bool (^walks)(double) = ^bool(double minutes) {
+            clock_ns += (unsigned long long)(minutes * 60e9);
+            all[0] = 0;
+            log_footprint_if_due();
+            return strstr(all, "boost: footprint by use: ") == all;
+        };
+        atomic_store(&active, true);
+        CHECK(walks(0.5));
+        for (int i = 0; i < 5; i++) CHECK(!walks(5));
+        CHECK(walks(4.98));  // the timer was early
+        CHECK(!walks(5));
+        atomic_store(&active, false);
+        CHECK(walks(5) && walks(5));
+        atomic_store(&active, true);
+        for (int i = 0; i < 5; i++) CHECK(!walks(5));  // since the one in the background
+        CHECK(walks(5));
+        printf("  ok   footprint_when_due\n");
 
         // 256 MB from malloc, in small and large blocks; 512 MB with a tag; 256 MB with none; and 1 GB never written.
         double ms = 0;

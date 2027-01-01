@@ -105,6 +105,18 @@ passes-test: build/libpoe2boost.dylib build/test/host_kernels build/test/early/l
 	    echo "  ok   small_passes off: only pass merging logged on"; \
 	    echo "  boost off:"; run '{"enabled":false}' none; \
 	    ! grep -q "boost: pipeline hooks on" $$log; echo "  ok   boost off: no device hooks"
+	@set -e; h=$(CURDIR)/build/test/shome; log=$$h/Library/Logs/poe2-mac-boost.log; \
+	    mkdir -p "$$h/Library/Logs" "$$h/Library/Application Support/poe2-mac-boost"; \
+	    run() { : > $$log; printf '%s' "$$1" > "$$h/Library/Application Support/poe2-mac-boost/settings.json"; \
+	    HOME=$$h CFFIXED_USER_HOME=$$h DYLD_INSERT_LIBRARIES=$(CURDIR)/build/libpoe2boost.dylib build/test/host_kernels scaler $$2; }; \
+	    echo "  layer_scaling on:"; run '{"layer_scaling":true}' refused; \
+	    test "$$(grep -c "boost: layer scaling: " $$log)" = 1; grep -q "boost: settings: .*, layer scaling on$$" $$log; \
+	    echo "  ok   layer_scaling on: one line logged, on in the settings line"; \
+	    echo "  layer_scaling left out:"; run '{}'; \
+	    ! grep -q "boost: layer scaling: " $$log; grep -q "boost: settings: .*, layer scaling off$$" $$log; \
+	    echo "  ok   layer_scaling left out: nothing logged, off in the settings line"; \
+	    echo "  boost off, layer_scaling on:"; run '{"enabled":false,"layer_scaling":true}'; \
+	    ! grep -q "boost: layer scaling: " $$log; echo "  ok   boost off: layer_scaling does nothing"
 	@echo "  uploads on a thread without an autorelease pool:"; build/test/host_kernels pool; \
 	    h=$(CURDIR)/build/test/phome; rm -rf $$h; mkdir -p "$$h/Library/Logs" "$$h/Library/Application Support/poe2-mac-boost"; \
 	    HOME=$$h CFFIXED_USER_HOME=$$h MallocScribble=1 DYLD_INSERT_LIBRARIES=$(CURDIR)/build/libpoe2boost.dylib build/test/host_kernels pool fixed
