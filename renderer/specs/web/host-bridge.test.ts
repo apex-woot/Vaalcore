@@ -1,11 +1,12 @@
 import fs from "fs";
 import vm from "vm";
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const BRIDGE = fs.readFileSync("../host/src/bridge.js", "utf8");
 let posted: unknown[];
 let press: (event: object) => void;
 let host: { setOverlayKey(key: string): void };
+let FakeElement: { prototype: object };
 
 beforeEach(() => {
   posted = [];
@@ -21,9 +22,21 @@ beforeEach(() => {
         });
     },
   };
-  vm.runInNewContext(BRIDGE, { window, HTMLElement: function () {} });
+  vi.useFakeTimers();
+  FakeElement = function () {};
+  vm.runInNewContext(BRIDGE, {
+    window,
+    HTMLElement: FakeElement,
+    URL,
+    setInterval,
+    clearInterval,
+  });
   host = window.vaalcoreHost as typeof host;
   host.setOverlayKey("Shift + Space");
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 const space = { key: " ", code: "Space", shiftKey: true };
@@ -54,4 +67,32 @@ it("closes the overlay with Escape and Ctrl + W also from a text field", () => {
   press({ key: "Escape", code: "Escape", target: textField });
   press({ key: "w", code: "KeyW", ctrlKey: true, target: textField });
   expect(posted).toHaveLength(2);
+});
+
+it("closes the browser when its element leaves the page, and opens it again", () => {
+  const url = "https://www.pathofexile.com/trade2";
+  const place = { x: 1, y: 2, width: 300, height: 400 };
+  const addView = () =>
+    Object.assign(Object.create(FakeElement.prototype), {
+      localName: "webview",
+      isConnected: true,
+      getBoundingClientRect: () => place,
+    });
+  const opened = [
+    { kind: "browser-place", place },
+    { kind: "browser-open", url },
+  ];
+  const view = addView();
+  Object.assign(view, { src: url });
+  vi.advanceTimersByTime(1000);
+  expect(posted).toEqual(opened);
+
+  view.isConnected = false;
+  vi.advanceTimersByTime(1000);
+  expect(posted).toEqual([...opened, { kind: "browser-close" }]);
+  expect(vi.getTimerCount()).toBe(0);
+
+  posted.length = 0;
+  Object.assign(addView(), { src: url });
+  expect(posted).toEqual(opened);
 });

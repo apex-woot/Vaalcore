@@ -40,6 +40,7 @@ pub enum PageMessage {
     BrowserPlace {
         place: Rect,
     },
+    BrowserClose,
     Close,
 }
 
@@ -194,6 +195,12 @@ impl Views {
         }
     }
 
+    /// Ends the browser's process too. The sign-in stays, because the cookies belong to the context.
+    pub fn close_browser(&mut self) {
+        self.browser = None;
+        self.loading = None;
+    }
+
     pub fn browser_event(&mut self, panel: &Panel, event: BrowserEvent) {
         match event {
             BrowserEvent::Started(url) => {
@@ -205,7 +212,8 @@ impl Views {
                 );
             }
             BrowserEvent::Finished => self.send_browser_event("did-stop-loading", json!({})),
-            BrowserEvent::Window(url) if is_web(&url) => {
+            // One that was on its way while the browser closed must not open it again
+            BrowserEvent::Window(url) if is_web(&url) && self.browser.is_some() => {
                 let _ = self.open_in_browser(panel, &url);
             }
             _ => {}

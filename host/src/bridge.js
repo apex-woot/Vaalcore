@@ -27,7 +27,8 @@
 
   let view = null;
   let sentPlace = "";
-  // An empty place hides the browser: its element is out of the page or not shown
+  let placeTimer;
+  // An empty place hides the browser: its element is not shown
   const sendPlace = () => {
     const { x, y, width, height } = view.getBoundingClientRect();
     const place = { x, y, width, height };
@@ -36,11 +37,19 @@
     sentPlace = text;
     post({ kind: "browser-place", place });
   };
+  // A browser whose element left the page would keep the memory of its site
+  const followView = () => {
+    if (view.isConnected) return sendPlace();
+    clearInterval(placeTimer);
+    view = null;
+    sentPlace = "";
+    post({ kind: "browser-close" });
+  };
   Object.defineProperty(HTMLElement.prototype, "src", {
     configurable: true,
     set(url) {
       if (this.localName !== "webview") return;
-      if (view === null) setInterval(sendPlace, 100);
+      if (view === null) placeTimer = setInterval(followView, 100);
       view = this;
       sendPlace();
       // The page leaves the spaces and quotes of a search as they are

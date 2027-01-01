@@ -352,6 +352,7 @@ impl App {
                 );
             }
             PageMessage::BrowserPlace { place } => self.overlay.views.place_browser(place),
+            PageMessage::BrowserClose => self.overlay.views.close_browser(),
             PageMessage::Close => self.overlay.close(),
         }
     }
