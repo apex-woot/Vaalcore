@@ -9,12 +9,12 @@ export class RepairLog {
   isRepaired = false;
 
   replaced(part: string, by = "its default"): void {
-    this.write(`no usable ${part}, so Kalandra uses ${by}`);
+    this.write(`no usable ${part}, so Vaalcore uses ${by}`);
   }
 
   leftOut(part: string): void {
     this.write(
-      `a value in ${part} that is not usable, so Kalandra leaves it out`,
+      `a value in ${part} that is not usable, so Vaalcore leaves it out`,
     );
   }
 

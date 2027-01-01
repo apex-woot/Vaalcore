@@ -1,4 +1,5 @@
 import type { NotSentReason } from "@ipc/request-sender";
+import { isVaalcore } from "@/web/vaalcore";
 import type { TradeResponse } from "./common";
 
 /** A trade site response that holds no data, with the HTTP status the site answered. */
@@ -77,8 +78,11 @@ export async function readTradeData<T>(
   }
 
   if (response.status === SIGN_IN_NEEDED) {
+    const how = isVaalcore()
+      ? "Sign in to the trade site in the built-in browser."
+      : "Sign in to pathofexile.com in your browser with Kalandra's extension, or in the built-in browser.";
     throw new TradeResponseError(
-      `The trade site answers this search only with a sign-in (status ${response.status}). Sign in to pathofexile.com in your browser with Kalandra's extension, or in the built-in browser.`,
+      `The trade site answers this search only with a sign-in (status ${response.status}). ${how}`,
       response.status,
     );
   }

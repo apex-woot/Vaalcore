@@ -102,6 +102,16 @@ describe("readTradeData", () => {
     await expect(reading).rejects.toHaveProperty("status", 401);
   });
 
+  it("names no browser extension in Vaalcore, which has none", async () => {
+    vi.stubGlobal("vaalcoreHost", {});
+    const reading = readTradeData(json({ error: null }, 401));
+
+    await expect(reading).rejects.toThrow(
+      "(status 401). Sign in to the trade site in the built-in browser.",
+    );
+    vi.unstubAllGlobals();
+  });
+
   it("names the status of a failed response without an error of the site", async () => {
     await expect(readTradeData(json({}, 500))).rejects.toThrow(
       "The trade site request failed (status 500)",

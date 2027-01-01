@@ -171,7 +171,7 @@ describe("readableConfig", () => {
     "names the %s that it gives a default in main's log, and has main copy the file",
     (part, values) => {
       expect(sentFor(values)).toEqual([
-        `warn The saved settings have no usable ${part}, so Kalandra uses its default`,
+        `warn The saved settings have no usable ${part}, so Vaalcore uses its default`,
         "copy",
       ]);
     },
@@ -195,7 +195,7 @@ describe("readableConfig", () => {
     "names the %s with a value that it leaves out in main's log, and has main copy the file",
     (part, values) => {
       expect(sentFor(values)).toEqual([
-        `warn The saved settings have a value in ${part} that is not usable, so Kalandra leaves it out`,
+        `warn The saved settings have a value in ${part} that is not usable, so Vaalcore leaves it out`,
         "copy",
       ]);
     },
@@ -251,7 +251,7 @@ describe("the widgets of readableConfig()", () => {
   it("names the id that it replaces in main's log, and has main copy the file", () => {
     const widgets = [STOPWATCH, { ...STOPWATCH, wmTitle: "Map" }];
     expect(sentFor({ widgets })).toEqual([
-      "warn The saved settings have no usable wmId, so Kalandra uses the next free one",
+      "warn The saved settings have no usable wmId, so Vaalcore uses the next free one",
       "copy",
     ]);
   });
