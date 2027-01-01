@@ -5,16 +5,19 @@ use std::time::Duration;
 use wry::cookie::Cookie;
 use wry::http::{HeaderMap, Method, Request, Response, StatusCode, Uri, header};
 
-const TRADE_HOSTS: [&str; 9] = [
-    "www.pathofexile.com",
-    "ru.pathofexile.com",
-    "pathofexile.tw",
-    "poe.kakaogames.com",
-    "jp.pathofexile.com",
-    "de.pathofexile.com",
-    "es.pathofexile.com",
-    "br.pathofexile.com",
-    "fr.pathofexile.com",
+/// The trade sites, each with the folder of its API. With the cookies, any other address is a page of the user's account.
+const TRADE_HOSTS: [(&str, &str); 10] = [
+    ("www.pathofexile.com", "/api/trade2/"),
+    ("ru.pathofexile.com", "/api/trade2/"),
+    ("pathofexile.tw", "/api/trade2/"),
+    ("poe.kakaogames.com", "/api/trade2/"),
+    ("jp.pathofexile.com", "/api/trade2/"),
+    ("de.pathofexile.com", "/api/trade2/"),
+    ("es.pathofexile.com", "/api/trade2/"),
+    ("br.pathofexile.com", "/api/trade2/"),
+    ("fr.pathofexile.com", "/api/trade2/"),
+    // Path of Exile 2's own trade site, which gets searches only while the user tries it
+    ("pathofexile2.com", "/api/trade/"),
 ];
 /// Where Kalandra serves the prices of poe.ninja, one file per league. It is the only request to Kalandra's server, and it
 /// says nothing about the user but the league.
@@ -42,23 +45,32 @@ pub const USER_AGENT: &str = if cfg!(windows) {
     )
 };
 
-pub fn is_trade_site(url: &str) -> bool {
-    url.parse::<Uri>().is_ok_and(|uri| {
-        uri.scheme_str() == Some("https")
-            && uri.authority().is_some_and(|host| TRADE_HOSTS.contains(&host.as_str()))
-    })
+/// Returns the folder of the API on the trade site of an address, or none for another site.
+fn trade_folder(uri: &Uri) -> Option<&'static str> {
+    // The authority holds a user name and a port too, so a host with either is not in the list
+    let host = uri.authority().filter(|_| uri.scheme_str() == Some("https"))?.as_str();
+    TRADE_HOSTS.iter().find(|(site, _)| *site == host).map(|(_, folder)| *folder)
 }
 
-/// Returns the address behind the part of a `/proxy/` address after that word, or none for a host that is not allowed.
+pub fn is_trade_site(url: &str) -> bool {
+    url.parse().is_ok_and(|uri| trade_folder(&uri).is_some())
+}
+
+/// Returns whether a path can lead out of its folder at the remote host, which decodes it.
+fn leaves_folder(path: &str) -> bool {
+    let path = path.to_ascii_lowercase().replace("%2e", ".");
+    path.contains("%2f") || path.contains("%5c") || path.split('/').any(|part| part == "..")
+}
+
+/// Returns the address behind the part of a `/proxy/` address after that word, or none for one that the page never needs.
 pub fn target(host_and_path: &str) -> Option<String> {
     let url = format!("https://{host_and_path}");
     let uri: Uri = url.parse().ok()?;
-    // The authority holds a user name and a port too, so a host with either is not in the list
     let is_prices = uri.authority()?.as_str() == PRICE_HOST
-        && uri.path().starts_with(PRICE_FOLDER)
         && uri.path() != SWITCH_FILE
         && uri.query().is_none();
-    (is_prices || is_trade_site(&url)).then_some(url)
+    let folder = if is_prices { PRICE_FOLDER } else { trade_folder(&uri)? };
+    (uri.path().starts_with(folder) && !leaves_folder(uri.path())).then_some(url)
 }
 
 /// Returns whether a site may set a cookie for a domain: its own or a parent, but not a whole ending such as `com`.
@@ -173,7 +185,15 @@ mod tests {
         let search = "www.pathofexile.com/api/trade2/search?q=%7B%22a%22%7D";
         assert_eq!(target(search), Some(format!("https://{search}")));
         assert!(target("kalandra.ashoal.com/prices/x.json").is_some());
+        assert!(target("pathofexile2.com/api/trade/search/poe2/Standard").is_some());
         for wrong in [
+            "pathofexile2.com/account",
+            "pathofexile2.com/api/trade2/search",
+            "www.pathofexile2.com/api/trade/search",
+            "www.pathofexile.com/my-account",
+            "www.pathofexile.com/api/trade2/../../my-account",
+            "www.pathofexile.com/api/trade2/%2E%2e/my-account",
+            "www.pathofexile.com/api/trade2/..%2fmy-account",
             "example.com/",
             "www.pathofexile.com.example.com/",
             "www.pathofexile.com@example.com/",
@@ -188,7 +208,9 @@ mod tests {
             assert_eq!(target(wrong), None, "{wrong}");
         }
         assert!(is_trade_site("https://www.pathofexile.com/trade2"));
+        assert!(is_trade_site("https://pathofexile2.com/trade/search/poe2/Standard"));
         assert!(!is_trade_site("http://www.pathofexile.com/trade2"));
+        assert!(!is_trade_site("https://pathofexile2.com.example.com/trade"));
         assert!(!is_trade_site("https://kalandra.ashoal.com/"));
     }
 
