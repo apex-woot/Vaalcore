@@ -389,6 +389,9 @@ static void hook_mode_switch(void) {
     for (const boost_build_t *b = boost_builds; b->sha256; b++) {
         const __typeof__(b->notch) *L = &b->notch;
         if (!L->slot) continue;
+        bool inside = true;  // the executable of another build can be smaller
+        for (const uintptr_t *at = &L->slot; at <= &L->s_height; at++) inside = inside && from_game((const void *)(*at + base));
+        if (!inside) continue;
         void **slot = (void **)(L->slot + base);
         if (*slot != (void *)(L->set_mode + base)) continue;
         if (!code_matches(L->set_mode + base, L->code[0]) || !code_matches(L->owner + base, L->code[1]) ||
