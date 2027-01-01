@@ -114,7 +114,7 @@ This page lists the chat commands that Kalandra types into the game chat, each w
 | **Always fully close the overlay instead of hiding it** | Off | When on, closing the price check window or clicking the background always returns to the game. When off, closing the price check window while it shows the [built-in browser](/quick-start#terms) closes only that window. |
 | **Always show the overlay, even when the game is not active** | Off | When on, the overlay stays in view over the other programs while you use them, except for the button above the XP bar, and your clicks go through it to them. It takes clicks again when you return to the game. The hotkeys still work only while the game is active. A price check that you did not click into closes when the cursor moves away from it, as in the game. |
 | **Fully hide overlay when it loses focus instead of making it transparent.** | Off | When on, Kalandra hides the overlay window while the game is active and no widget is shown. When off, the window stays over the game and draws nothing. On or off, the overlay window hides while another program is active, unless **Always show the overlay, even when the game is not active** is on. The hint under it says this can improve performance on some systems and can cause flickering. |
-| **Enable the Library widget (logs items to a CSV file)** | Off | Adds the Library widget, which writes items to a CSV file while a session runs in it, to the main button bar. The line under it names the folder. [Item data](/item-data) documents it. |
+| **Enable the Library widget (logs items to a CSV file)** | Off | Vaalcore does not have it. Adds the Library widget, which writes items to a CSV file while a session runs in it, to the main button bar. The line under it names the folder. [Item data](/item-data) documents it. |
 | **Import settings from Exiled Exchange 2** | | Loads the settings of Exiled Exchange 2 into this window, when it has some on this computer. The font and the color theme stay as they are. **Save** uses the imported settings, also with the automatic saving on. See [Moving from Exiled Exchange 2](/download#moving-from-exiled-exchange-2). |
 
 When **PoE log file** is empty, Kalandra looks for `Client.txt` in these folders:
@@ -209,7 +209,7 @@ not load from the trade site. Add the log when you
 
 | Label | Default | What it changes |
 | --- | --- | --- |
-| **Record all key presses** | Off | When on, Kalandra writes each key press and release to the log while the game window is active, and the action of each hotkey it runs. It records no key while the overlay or another program is active. It does record the text you type in the game's chat, so read the log before you post it. While the overlay is not active, the last lines of the log show over the game. Use it to check which keys reach Kalandra. |
+| **Record all key presses** | Off | Vaalcore does not have it. When on, Kalandra writes each key press and release to the log while the game window is active, and the action of each hotkey it runs. It records no key while the overlay or another program is active. It does record the text you type in the game's chat, so read the log before you post it. While the overlay is not active, the last lines of the log show over the game. Use it to check which keys reach Kalandra. |
 | **Search on the new trade site (experimental)** | Off | When on, Kalandra searches on `pathofexile2.com` instead of the older `www.pathofexile.com`. The new site needs a sign-in of its own, in the [built-in browser](/price-check#built-in-browser), and it doesn't use the sign-in of your own browser. The setting shows only while the searches use the English site. |
 
 ## About
@@ -218,7 +218,7 @@ The page shows the version of Kalandra and three links: **Release notes** opens 
 [releases page](https://github.com/davidcristian/Kalandra/releases), **Report a bug on GitHub** the
 [issues page](https://github.com/davidcristian/Kalandra/issues), and **Discord** the invite to
 [Kalandra's Discord server](https://kalandra.ashoal.com/discord). Below them are the notice that Grinding Gear Games
-asks each app to show, and the update status:
+asks each app to show, and the update status, which Vaalcore does not have:
 
 - "Last checked: never" before the first check, or "You have the latest version" and the time of the last check,
   with **Check now**.

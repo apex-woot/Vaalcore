@@ -71,6 +71,7 @@ import { registry } from "./widget-registry";
 import { Host } from "@/web/background/IPC";
 import { runningSettings } from "@/web/appraiser/use-stash-reader";
 import { AppConfig } from "@/web/Config";
+import { isVaalcore } from "@/web/vaalcore";
 import Widget from "./Widget.vue";
 import { useI18nNs } from "@/web/i18n";
 
@@ -113,6 +114,7 @@ export default defineComponent({
             !widget.wmFlags.includes("menu::skip") &&
             // The XP tracker updates only from the lines of Client.txt
             (readClientLog || widget.wmType !== "experience-tracker") &&
+            (widget.wmType !== "library" || !isVaalcore()) &&
             (widget.wmType !== "appraiser" || runningSettings().enabled) &&
             (props.config.alwaysShow || widget.wmWants === "hide"),
         )

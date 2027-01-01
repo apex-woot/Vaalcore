@@ -3,11 +3,13 @@ import fs from "fs";
 import path from "path";
 import { createSSRApp, shallowRef } from "vue";
 import { renderToString } from "vue/server-renderer";
+import { present } from "@specs/present";
 import { defaultConfigMock, setupFetchMock } from "@specs/vitest.setup";
 import { AppConfig, type Config } from "@/web/Config";
 import { init } from "@/web/i18n";
 import type { WidgetMenu } from "@/web/overlay/widgets";
 import { registry } from "@/web/overlay/widget-registry";
+import { enableWidget } from "@/web/settings/utils";
 
 // PriceTrend.vue imports vue3-apexcharts, which reads window when it loads; no test draws a chart
 vi.mock("vue3-apexcharts", () => ({ default: {} }));
@@ -83,6 +85,18 @@ describe("the main button bar", () => {
     expect(await menuButtons(actual.defaultConfig())).toContain("fa-tags");
     appraiser.enabled = false;
     expect(await menuButtons(actual.defaultConfig())).not.toContain("fa-tags");
+  });
+
+  it("has the button of the Library while it is on, but not in Vaalcore, which keeps the setting", async () => {
+    const config = { ...actual.defaultConfig(), logItems: true };
+    const library = config.widgets.find(({ wmType }) => wmType === "library");
+    enableWidget(present(library));
+    expect(await menuButtons(config)).toContain("fa-book");
+
+    vi.stubGlobal("vaalcoreHost", {});
+    expect(await menuButtons(config)).not.toContain("fa-book");
+    Reflect.deleteProperty(globalThis, "vaalcoreHost");
+    expect(AppConfig().logItems).toBe(true);
   });
 
   it("has the XP button while reading Client.txt is on", async () => {

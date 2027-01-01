@@ -36,6 +36,16 @@ describe("the hotkeys the renderer sends to main", () => {
     ]);
   });
 
+  it("leaves the hotkey of the Library out in Vaalcore, which records no items, and keeps it in the config", () => {
+    vi.stubGlobal("vaalcoreHost", {});
+    const config = hotkeyConfig();
+    const library = present(findWidget<LibraryWidget>("library", config));
+    library.logItemKey = "Alt + L";
+
+    expect(shortcutActions(config)).toHaveLength(3);
+    expect(library.logItemKey).toBe("Alt + L");
+  });
+
   it("adds each item check and library hotkey that is set", () => {
     const config = hotkeyConfig();
     const itemCheck = present(

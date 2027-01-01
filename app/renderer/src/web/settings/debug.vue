@@ -1,7 +1,7 @@
 <template>
   <div class="layout-column">
     <div class="p-2 shadow">
-      <ui-checkbox v-model="logKeys">{{
+      <ui-checkbox v-if="!isVaalcore()" v-model="logKeys">{{
         t("settings.debug_hotkeys")
       }}</ui-checkbox>
       <ui-checkbox v-if="hasNewSite" v-model="newTradeSite" class="mt-1">{{
@@ -19,6 +19,7 @@ import UiCheckbox from "@/web/ui/UiCheckbox.vue";
 import { configProp, configModelValue } from "./utils";
 import { Host } from "@/web/background/IPC";
 import { tradeHost } from "@/web/trade-host";
+import { isVaalcore } from "@/web/vaalcore";
 
 export default defineComponent({
   name: "settings.debug",
@@ -29,6 +30,7 @@ export default defineComponent({
 
     return {
       t,
+      isVaalcore,
       logs: Host.logs,
       logKeys: configModelValue(() => props.config, "logKeys"),
       newTradeSite: configModelValue(() => props.config, "newTradeSite"),

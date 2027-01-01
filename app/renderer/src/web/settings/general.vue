@@ -46,7 +46,7 @@
         <span>px</span>
       </div>
     </div>
-    <ui-checkbox v-if="canStartWithGame" class="mb-4" v-model="startWithGame">{{
+    <ui-checkbox v-if="isVaalcore()" class="mb-4" v-model="startWithGame">{{
       t(":start_with_game")
     }}</ui-checkbox>
     <div class="mb-4">
@@ -137,12 +137,14 @@
     <div class="italic text-gray-500 mb-4">
       {{ t(":hide_overlay_on_blur_hint") }}
     </div>
-    <ui-checkbox class="mb-1" v-model="logItems">{{
-      t(":log_items")
-    }}</ui-checkbox>
-    <div class="italic text-gray-500 mb-4 break-words">
-      {{ t(":log_items_folder", { folder: csvFolder }) }}
-    </div>
+    <template v-if="!isVaalcore()">
+      <ui-checkbox class="mb-1" v-model="logItems">{{
+        t(":log_items")
+      }}</ui-checkbox>
+      <div class="italic text-gray-500 mb-4 break-words">
+        {{ t(":log_items_folder", { folder: csvFolder }) }}
+      </div>
+    </template>
     <import-settings />
   </div>
 </template>
@@ -228,7 +230,7 @@ export default defineComponent({
 
       realm: configModelValue(() => props.config, "realm"),
       // Only the Rust host can do it
-      canStartWithGame: isVaalcore(),
+      isVaalcore,
       startWithGame: configModelValue(() => props.config, "startWithGame"),
       showAttachNotification: configModelValue(
         () => props.config,

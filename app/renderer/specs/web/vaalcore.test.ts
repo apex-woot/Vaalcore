@@ -22,9 +22,15 @@ import EstimatedValue from "@/web/price-check/settings-estimated-value.vue";
 import PriceCheck from "@/web/price-check/settings-price-check.vue";
 import { isFlipOn } from "@/web/screen-reading/price-overlay";
 import PriceOverlay from "@/web/screen-reading/settings-price-overlay.vue";
+import About from "@/web/settings/about.vue";
+import Debug from "@/web/settings/debug.vue";
+import General from "@/web/settings/general.vue";
 import SettingsWindow from "@/web/settings/SettingsWindow.vue";
 import { doneSteps, nextStep, shownSteps } from "@/web/setup/setup-steps";
+import WidgetLibrary from "@/web/library/WidgetLibrary.vue";
 import { stashPricesDefault } from "@/web/stash-prices/widget";
+import { libraryDefaultWithModOptions } from "@/web/library/saved-mod-options";
+import { widgetEntry } from "./hotkey-config";
 
 type Window = ComponentPublicInstance & {
   menuItems: { name?: string; isSelected?: boolean }[];
@@ -51,6 +57,8 @@ describe("the page in Vaalcore", () => {
       widgets: [
         priceCheckWidgetMock({ suggestedPrice: true }),
         Object.assign(stashPricesDefault(), { wmId: 3, enabled: true }),
+        Object.assign(libraryDefaultWithModOptions(), { wmId: 4 }),
+        widgetEntry(5, "menu", { alwaysShow: false }),
       ],
     });
   });
@@ -92,10 +100,21 @@ describe("the page in Vaalcore", () => {
     ["Estimated value", EstimatedValue, "Share"],
     ["Appraiser Overlay", PriceOverlay, "Currency flip"],
     ["Appraiser Overlay", PriceOverlay, "above the XP bar"],
+    ["About", About, "Check now"],
+    ["Debug", Debug, "Record all key presses"],
+    ["General", General, "Enable the Library widget"],
   ])("hides on the page %s what it cannot do", async (_, page, text) => {
     expect(await render(page)).not.toContain(text);
     Reflect.deleteProperty(globalThis, "vaalcoreHost");
     expect(await render(page)).toContain(text);
+  });
+
+  it("draws no Library widget, also when a saved config shows it", async () => {
+    vi.stubGlobal("document", { documentElement: { lang: "" } });
+    const config = { ...libraryDefaultWithModOptions(), wmWants: "show" };
+    const app = createSSRApp(WidgetLibrary, { config }).use(await init("en"));
+
+    expect(await renderToString(app)).toBe("<!---->");
   });
 
   it("opens the guided setup when the host asks for it, and else leaves the page", async () => {

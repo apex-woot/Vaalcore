@@ -1,5 +1,6 @@
 <template>
   <Widget
+    v-if="!isVaalcore()"
     :config="config"
     :removable="false"
     :inline-edit="false"
@@ -68,6 +69,7 @@ import { AppConfig } from "@/web/Config";
 import { useI18nNs } from "@/web/i18n";
 import SingleItemSession from "./SingleItemSession.vue";
 import { createLibrarySession } from "./session";
+import { isVaalcore } from "@/web/vaalcore";
 
 export default defineComponent({
   widget: {
@@ -172,6 +174,7 @@ export default defineComponent({
 
     return {
       t,
+      isVaalcore,
       starting,
       startSession,
       endSession,

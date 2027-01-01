@@ -82,7 +82,8 @@ them installed and signed in. The app looks for it in the folders of `PATH` and 
   nothing to Kalandra's website but the request for the price file of a league.
 - The appraiser, which prices items without a click. Kalandra can turn it off for everybody through a file on its
   server, and Vaalcore does not ask for that file ([ADR-0018](../docs/dev/adr/ADR-0018-appraiser-can-be-removed.md)).
-- Updates by itself, and the collection of item data.
+- Updates by itself, the Library widget, which records items, and the log of all key presses. The page hides their
+  settings and keeps what is saved.
 - The status of a page that fails in the built-in browser. The site's own error page shows instead.
 
 On Linux the overlay needs X11 or XWayland, in which the game runs too.

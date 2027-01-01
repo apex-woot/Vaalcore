@@ -23,6 +23,7 @@
       </p>
     </div>
     <div
+      v-if="!isVaalcore()"
       class="border border-gray-600 rounded p-2 whitespace-nowrap min-w-min w-72"
     >
       <p>{{ info.str1 }}</p>
@@ -65,6 +66,7 @@ import { useI18n } from "vue-i18n";
 import { Host } from "@/web/background/IPC";
 import { DateTime } from "luxon";
 import UiCheckbox from "@/web/ui/UiCheckbox.vue";
+import { isVaalcore } from "@/web/vaalcore";
 import { configModelValue, configProp } from "./utils";
 
 function checkForUpdates() {
@@ -151,6 +153,7 @@ export default defineComponent({
     return {
       t,
       info,
+      isVaalcore,
       showCredits: configModelValue(() => props.config, "showCredits"),
       version: Host.version,
     };

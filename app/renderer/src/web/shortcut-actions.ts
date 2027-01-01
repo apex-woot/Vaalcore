@@ -11,6 +11,7 @@ import type { LibraryWidget } from "./library/widget";
 import { READ_EXCHANGE_TARGET, READ_SCREEN_TARGET } from "@ipc/screen-reading";
 import { isFlipOn, overlayPrices } from "./screen-reading/price-overlay";
 import { offersItemImport } from "./item-check/item-import";
+import { isVaalcore } from "./vaalcore";
 
 function widgetOfType<T extends widget.Widget | undefined>(
   config: Config,
@@ -110,13 +111,16 @@ export function hotkeyActions(config: Config): HotkeyActions {
       focusOverlay: true,
     });
   }
-  const library = widgetOfType<LibraryWidget>(config, "library");
-  add(
-    library.logItemKey,
-    "log-item",
-    { type: "copy-item", target: "log-item" },
-    true,
-  );
+  // host/ writes no CSV files
+  if (!isVaalcore()) {
+    const library = widgetOfType<LibraryWidget>(config, "library");
+    add(
+      library.logItemKey,
+      "log-item",
+      { type: "copy-item", target: "log-item" },
+      true,
+    );
+  }
   if (Object.values(overlayPrices(config)).some(Boolean)) {
     add(
       config.screenReading.key,
