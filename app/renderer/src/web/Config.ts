@@ -63,7 +63,12 @@ import {
 import { addSavedPrices } from "@/web/saved-prices/settings";
 import { tradeHost } from "./trade-host";
 import { withUsableValues } from "./typed-values";
-import { isFileUnread, sendConfig, takesConfig } from "./unread-config";
+import {
+  isFileUnread,
+  saveProblem,
+  sendConfig,
+  takesConfig,
+} from "./unread-config";
 
 const _config = shallowRef<Config | null>(null);
 let _lastSavedConfig: Config | null = null;
@@ -111,7 +116,13 @@ export function pushHostConfig() {
 }
 
 export async function initConfig() {
+  Host.onEvent("MAIN->CLIENT::config-not-saved", ({ contents, message }) => {
+    _ownSaves.delete(contents);
+    _lastSavedConfig = null; // The next save sends the settings again, also without a change
+    saveProblem.value = message;
+  });
   Host.onEvent("MAIN->CLIENT::config-changed", (e) => {
+    saveProblem.value = null;
     if (_ownSaves.delete(e.contents) || !takesConfig(e)) return;
     _lastSavedConfig = JSON.parse(e.contents);
     updateConfig(JSON.parse(e.contents));

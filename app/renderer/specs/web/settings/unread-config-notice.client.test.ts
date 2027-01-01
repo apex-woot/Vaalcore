@@ -9,6 +9,7 @@ import { AppConfig } from "@/web/Config";
 import { init } from "@/web/i18n";
 import { settingsDraft } from "@/web/settings/draft";
 import UnreadConfigNotice from "@/web/settings/UnreadConfigNotice.vue";
+import { saveProblem } from "@/web/unread-config";
 
 const FILE = "C:\\settings\\config.json";
 const UNREADABLE: ConfigProblem = {
@@ -68,6 +69,19 @@ it.each<[string, ConfigProblem | null]>([
   ],
 ])("shows nothing for %s", async (_, problem) => {
   expect((await textFor(problem))()).toBe("");
+});
+
+it("says why a save failed, until one works", async () => {
+  const text = await textFor(null);
+  saveProblem.value = "No space left on device (os error 28)";
+  await nextTick();
+  expect(text()).toContain(
+    "could not save your settings: No space left on device (os error 28)",
+  );
+
+  saveProblem.value = null;
+  await nextTick();
+  expect(text()).toBe("");
 });
 
 it("starts the open copy again from the user's settings once the page has them", async () => {

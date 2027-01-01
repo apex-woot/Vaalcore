@@ -4,6 +4,7 @@ import type { IpcEventPayload } from "@ipc/types";
 import { present } from "@specs/present";
 import { Host } from "@/web/background/IPC";
 import type * as ConfigModule from "@/web/Config";
+import { saveProblem } from "@/web/unread-config";
 
 // Config.ts loads every widget through the registry
 vi.mock("@/web/overlay/widget-registry", () => ({
@@ -13,6 +14,7 @@ vi.mock("@/web/overlay/widget-registry", () => ({
 const page = await vi.importActual<typeof ConfigModule>("@/web/Config");
 
 type Changed = IpcEventPayload<"MAIN->CLIENT::config-changed">;
+type NotSaved = IpcEventPayload<"MAIN->CLIENT::config-not-saved">;
 
 const UNREADABLE: ConfigProblem = {
   reason: "unreadable",
@@ -21,6 +23,7 @@ const UNREADABLE: ConfigProblem = {
 };
 
 let receive: (event: Changed) => void;
+let fail: (event: NotSaved) => void;
 
 /** Loads the page's config as at its start, from the account name in config.json or, for null, after main could not read it. */
 async function start(savedName: string | null) {
@@ -51,6 +54,9 @@ beforeEach(() => {
   vi.mocked(Host.onEvent).mockImplementation((name, listener) => {
     if (name === "MAIN->CLIENT::config-changed") {
       receive = listener as typeof receive;
+    }
+    if (name === "MAIN->CLIENT::config-not-saved") {
+      fail = listener as typeof fail;
     }
     return new AbortController();
   });
@@ -102,6 +108,28 @@ describe("a page that read config.json", () => {
     receive({ contents: configOf(""), isFileUnread: true });
     expect(page.AppConfig().accountName).toBe("User#1");
     expect(saveWith("User#4")).toEqual({ accountName: "User#4" });
+  });
+
+  it("sends settings again that the host could not save, and names the problem until a save works", () => {
+    const contents = () => {
+      const [event] = present(vi.mocked(Host.sendEvent).mock.calls.at(-1));
+      return (event.payload as { contents: string }).contents;
+    };
+    saveWith("User#2");
+    vi.mocked(Host.sendEvent).mockClear();
+    page.saveConfig();
+    expect(Host.sendEvent).not.toHaveBeenCalled();
+
+    fail({ contents: configOf("User#2"), message: "disk full" });
+    expect(saveProblem.value).toBe("disk full");
+    page.saveConfig();
+    expect(JSON.parse(contents()).accountName).toBe("User#2");
+
+    receive({ contents: contents() });
+    expect(saveProblem.value).toBeNull();
+    vi.mocked(Host.sendEvent).mockClear();
+    page.saveConfig();
+    expect(Host.sendEvent).not.toHaveBeenCalled();
   });
 
   it("takes the settings of another page that read it", () => {

@@ -409,6 +409,8 @@ impl App {
                 let saved = self.page.store.lock().unwrap().save(&contents);
                 if let Err(error) = saved {
                     self.log(&format!("error [Config] config.json is not saved: {error}"));
+                    let problem = json!({ "contents": contents, "message": error.to_string() });
+                    return self.send("MAIN->CLIENT::config-not-saved", problem);
                 }
                 self.send("MAIN->CLIENT::config-changed", json!({ "contents": contents }));
             }

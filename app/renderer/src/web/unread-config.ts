@@ -3,8 +3,12 @@
  * settings, while another page can read the same file a moment later.
  */
 
+import { shallowRef } from "vue";
 import type { IpcEventPayload } from "@ipc/types";
 import { Host } from "@/web/background/IPC";
+
+/** Why the last save failed, or null after one that worked. */
+export const saveProblem = shallowRef<string | null>(null);
 
 /** Returns whether this page got no config.json, so its settings are not the user's. */
 export const isFileUnread = () =>

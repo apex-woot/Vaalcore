@@ -35,6 +35,7 @@ neither process's type check reads it. The routes that move the messages are in
 | `MAIN->CLIENT::item-text` | `target`, `clipboard`, `item?`, `position`, `focusOverlay` | `Shortcuts` (`copy-item`), to the last active client | `PriceCheckWindow.vue`, `WidgetItemCheck.vue`, `hotkeyable-actions.ts`, `SingleItemSession.vue` |
 | `MAIN->CLIENT::widget-action` | `target` | `Shortcuts` (`trigger-event`) | `WidgetTimer.vue`, `useScreenReader()` |
 | `MAIN->CLIENT::config-changed` | `contents`, `isFileUnread?` | `ConfigStore` | `initConfig()` in `Config.ts` |
+| `MAIN->CLIENT::config-not-saved` | `contents`, `message` | only `host/`, when a save fails | `initConfig()` in `Config.ts` |
 | `MAIN->CLIENT::log-entry` | `message` | `Logger.write()`; `server.ts` sends the history, the last 1000 entries, to a new client | `Host` (`Host.logs`, the last 1000 lines, cleared when the socket opens) |
 | `MAIN->CLIENT::updater-state` | `UpdateInfo` | `AppUpdater`; `server.ts` sends the current state to a new client | `Host` (`Host.updateInfo`) |
 | `MAIN->CLIENT::last-area` | `line`, from before main followed the log | `GameLogWatcher` | `useScreenReader()`, `handleLastArea()` of the client log |
@@ -156,6 +157,7 @@ Every `MAIN->CLIENT::` and `MAIN->OVERLAY::` message not marked otherwise is sen
   `contents` is `null` although `config.json` exists: reason `unreadable` with the `file` path and the read error's
   `message`, or reason `no-config` with the `file` path and the `backup` path main moved the file to.
 - `SavedConfig` is the payload of `save-config` and `config-changed`. `isFileUnread` marks the settings of a page that started without the file.
+- `UnsavedConfig` is the payload of `config-not-saved`.
 
 ## Invariants
 

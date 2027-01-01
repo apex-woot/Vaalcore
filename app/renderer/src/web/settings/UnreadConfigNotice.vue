@@ -1,5 +1,8 @@
 <template>
   <p v-if="text" role="alert" class="px-4 py-2 text-yellow-400">{{ text }}</p>
+  <p v-if="saveProblem" role="alert" class="px-4 py-2 text-yellow-400">
+    {{ t("config_not_saved", [saveProblem]) }}
+  </p>
 </template>
 
 <script setup lang="ts">
@@ -7,6 +10,7 @@ import { computed, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { Host } from "@/web/background/IPC";
 import { AppConfig } from "@/web/Config";
+import { saveProblem } from "@/web/unread-config";
 import { settingsDraft } from "./draft";
 
 const { t } = useI18n();

@@ -1,4 +1,4 @@
-import type { SavedConfig } from "./config-problem";
+import type { SavedConfig, UnsavedConfig } from "./config-problem";
 export interface HostConfig {
   shortcuts: ShortcutAction[];
   controllerActions: Array<import("./hotkeys").ControllerAction>;
@@ -102,6 +102,7 @@ export type IpcEvent =
   | IpcWidgetAction
   | IpcItemText
   | IpcConfigChanged
+  | IpcConfigNotSaved
   | IpcUserAction
   | IpcWriteToFile
   | import("./library").IpcLibrarySession
@@ -179,6 +180,9 @@ type IpcSaveConfig = Event<"CLIENT->MAIN::save-config", SavedConfig>;
 type IpcConfigRepaired = Event<"CLIENT->MAIN::config-repaired">;
 
 type IpcConfigChanged = Event<"MAIN->CLIENT::config-changed", SavedConfig>;
+
+/** Sent only by `host/`, in place of `config-changed`. */
+type IpcConfigNotSaved = Event<"MAIN->CLIENT::config-not-saved", UnsavedConfig>;
 
 type IpcLogEntry = Event<
   "MAIN->CLIENT::log-entry",

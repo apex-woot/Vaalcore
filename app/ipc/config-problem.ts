@@ -9,3 +9,9 @@ export interface SavedConfig {
   /** Set by a page that got no config.json, since main could not read it. Its settings are not the user's. */
   isFileUnread?: true;
 }
+
+/** Settings that `host/` could not save, and why. Kalandra's main only logs that. */
+export interface UnsavedConfig {
+  contents: string;
+  message: string;
+}
