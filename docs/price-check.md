@@ -272,6 +272,6 @@ Open Settings, **Price check** page, or click the price check title bar. Changes
 | **Show indication on collapsed listings** | off | Off, the trade site shows one listing per seller. On, Kalandra gets every listing, groups each seller's listings itself and shows `× N`, which can send more requests. |
 | **Perform an auto search, when pressing** | both on | One toggle for each price check hotkey. See [Search](#search). |
 | **Extra time to prevent spurious Rate limiting** | 2 seconds | Added to each limit window the trade site reports, from 0.5 to 10. |
-| **Initial clipboard check delay(after copy-item keybind is pressed)** | 48 milliseconds | How long Kalandra waits before it first reads the clipboard, from 5 to 400. |
+| **Initial clipboard check delay(after copy-item keybind is pressed)** | 48 milliseconds | How long Kalandra waits before it first reads the clipboard, from 5 to 400. Vaalcore has it only on Linux. |
 
 The trade site follows the app language. **Preferred trade site** in [General](/settings) can switch it to the English site.

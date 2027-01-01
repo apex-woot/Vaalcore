@@ -131,13 +131,13 @@
     <ui-checkbox class="mb-4" v-model="alwaysShowOverlay">{{
       t(":always_show_overlay")
     }}</ui-checkbox>
-    <ui-checkbox class="mb-1" v-model="hideOverlayOnBlur">{{
-      t(":hide_overlay_on_blur")
-    }}</ui-checkbox>
-    <div class="italic text-gray-500 mb-4">
-      {{ t(":hide_overlay_on_blur_hint") }}
-    </div>
     <template v-if="!isVaalcore()">
+      <ui-checkbox class="mb-1" v-model="hideOverlayOnBlur">{{
+        t(":hide_overlay_on_blur")
+      }}</ui-checkbox>
+      <div class="italic text-gray-500 mb-4">
+        {{ t(":hide_overlay_on_blur_hint") }}
+      </div>
       <ui-checkbox class="mb-1" v-model="logItems">{{
         t(":log_items")
       }}</ui-checkbox>

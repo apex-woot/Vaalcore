@@ -101,7 +101,7 @@ These are on the **Stash prices** page. The hotkey is on the [Appraiser Overlay]
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| **Highlight** | Valuable and Trash | Which items to highlight after Pricing Mode. |
+| **Highlight** | Valuable and Trash | Which items to highlight after Pricing Mode. Vaalcore does not have it. |
 | **Trash is worth less than** | 1 Chaos Orb | Compared with the whole stack. |
 | **Remind me of the hotkey in my hideout** | Off | Shows the hotkey for 5 seconds when you enter a hideout. |
 | **Adjust position** | 0 | Moves the prices when they are not over the items. Only on Windows. |

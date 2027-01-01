@@ -68,6 +68,7 @@ import { useStashHighlights } from "@/web/stash-prices/use-stash-highlights";
 import { usePoeninja } from "@/web/background/Prices";
 import { useLeagues } from "@/web/background/Leagues";
 import { useClientLog } from "@/web/client-log/client-log";
+import { isVaalcore } from "@/web/vaalcore";
 import { useOverlayActive } from "./overlay-active";
 
 type WMID = Widget["wmId"];
@@ -257,10 +258,13 @@ export default defineComponent({
       () => button.value !== null && !active.value && !hideUI.value,
     );
 
+    // A saved setting of Kalandra, since Vaalcore logs no key presses
+    const logsKeys = computed(() => AppConfig().logKeys && !isVaalcore());
+
     const isOverlayVisible = computed(() => {
       if (!Host.isElectron) return true;
       if (active.value) return true;
-      if (AppConfig().logKeys) return true;
+      if (logsKeys.value) return true;
       if (stashHighlights.value || expeditionPrices.value) return true;
       if (screenNote.value || openButton.value || flipPanel.value) return true;
 
@@ -371,7 +375,7 @@ export default defineComponent({
       handleBackgroundClick,
       isVisible,
       get showLogs() {
-        return !active.value && AppConfig().logKeys;
+        return !active.value && logsKeys.value;
       },
       logs: computed(() => sliceLastLines(Host.logs.value, 11)),
       registry,

@@ -13,7 +13,7 @@ export interface OverlayPrices {
   ritual: boolean;
 }
 
-/** Returns the switches of the three pages, whether or not the price overlay is on. */
+/** Returns the switches of the three pages, whether or not the price overlay is on. Vaalcore has no Expedition prices. */
 function switches(config: Pick<Config, "ritualPrices" | "widgets">) {
   const { widgets, ritualPrices } = config;
   const isOn = (type: string, field: string) =>
@@ -22,7 +22,7 @@ function switches(config: Pick<Config, "ritualPrices" | "widgets">) {
     );
   return {
     stash: isOn("stash-prices", "enabled"),
-    expedition: isOn("price-check", "expeditionPrices"),
+    expedition: isOn("price-check", "expeditionPrices") && !isVaalcore(),
     ritual: ritualPrices,
   };
 }

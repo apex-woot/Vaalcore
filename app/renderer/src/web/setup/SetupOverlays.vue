@@ -1,6 +1,12 @@
 <template>
   <div>
-    <div class="mb-2">{{ t(":overlays_what", { key: priceKey }) }}</div>
+    <div class="mb-2">
+      {{
+        t(isVaalcore() ? ":overlays_what_clicks" : ":overlays_what", {
+          key: priceKey,
+        })
+      }}
+    </div>
     <template v-if="!config.priceOverlay">
       <div class="mb-2 text-gray-500">{{ t(":overlays_log") }}</div>
       <button class="btn mb-2" @click="turnOn">{{ t(":turn_on") }}</button>
@@ -12,9 +18,12 @@
         @open-general="$emit('open-page', 'general')"
       />
       <stash-prices-option :config="config" />
-      <price-switch :config="config" v-model="expedition">{{
-        t("expedition_prices.enabled")
-      }}</price-switch>
+      <price-switch
+        v-if="!isVaalcore()"
+        :config="config"
+        v-model="expedition"
+        >{{ t("expedition_prices.enabled") }}</price-switch
+      >
       <price-switch :config="config" v-model="ritual">{{
         t("ritual_prices.enabled")
       }}</price-switch>
@@ -37,6 +46,7 @@ import {
   requireWidget,
 } from "@/web/settings/utils";
 import StashPricesOption from "@/web/stash-prices/StashPricesOption.vue";
+import { isVaalcore } from "@/web/vaalcore";
 
 /** The step that turns on the prices over the game, with the log and the estimated value that they need. */
 export default defineComponent({
@@ -50,6 +60,7 @@ export default defineComponent({
 
     return {
       t,
+      isVaalcore,
       priceKey: computed(
         () => props.config.screenReading.key ?? t("settings.no_key"),
       ),

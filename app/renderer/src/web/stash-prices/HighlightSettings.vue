@@ -1,6 +1,6 @@
 <template>
   <div>
-    <div class="flex items-center mb-4">
+    <div v-if="!isVaalcore()" class="flex items-center mb-4">
       <span class="flex-1">{{ t(":highlight") }}</span>
       <div class="flex gap-px">
         <button
@@ -50,6 +50,7 @@ import {
   type ThresholdCurrency,
 } from "./highlight-marks";
 import type { StashPricesWidget } from "./widget";
+import { isVaalcore } from "../vaalcore";
 
 // The currencies a threshold can be in, by their names in the game data, which name them in the game's language
 const CURRENCIES: Array<{ id: ThresholdCurrency; ref: string }> = [
@@ -70,6 +71,8 @@ export default defineComponent({
 
     return {
       t,
+      // The switches are for the marks of items in a picture, which Vaalcore does not take
+      isVaalcore,
       toggles: [
         {
           key: "valuable",

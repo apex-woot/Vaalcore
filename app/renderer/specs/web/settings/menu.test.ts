@@ -18,6 +18,16 @@ describe("the pages the Settings window menu lists", () => {
     ]);
   });
 
+  it("lists no Expedition prices in Vaalcore, which cannot read the screen", () => {
+    vi.stubGlobal("vaalcoreHost", {});
+
+    expect(menuPages()).toContainEqual([
+      "price-overlay",
+      "stash-prices",
+      "ritual-prices",
+    ]);
+  });
+
   it("lists the Ask AI page only in the program that can start an AI program", () => {
     vi.stubGlobal("vaalcoreHost", {});
 

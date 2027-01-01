@@ -17,6 +17,7 @@ import { present } from "@specs/present";
 import { createServerSwitch } from "@/web/appraiser/server-switch";
 import { Host } from "@/web/background/IPC";
 import { AppConfig } from "@/web/Config";
+import type { PriceCheckWidget } from "@/web/overlay/widgets";
 import { init } from "@/web/i18n";
 import EstimatedValue from "@/web/price-check/settings-estimated-value.vue";
 import PriceCheck from "@/web/price-check/settings-price-check.vue";
@@ -26,9 +27,15 @@ import About from "@/web/settings/about.vue";
 import Debug from "@/web/settings/debug.vue";
 import General from "@/web/settings/general.vue";
 import SettingsWindow from "@/web/settings/SettingsWindow.vue";
+import { requireWidget } from "@/web/settings/utils";
 import { doneSteps, nextStep, shownSteps } from "@/web/setup/setup-steps";
+import SetupOverlays from "@/web/setup/SetupOverlays.vue";
 import WidgetLibrary from "@/web/library/WidgetLibrary.vue";
-import { stashPricesDefault } from "@/web/stash-prices/widget";
+import StashPrices from "@/web/stash-prices/settings-stash-prices.vue";
+import {
+  stashPricesDefault,
+  type StashPricesWidget,
+} from "@/web/stash-prices/widget";
 import { libraryDefaultWithModOptions } from "@/web/library/saved-mod-options";
 import { widgetEntry } from "./hotkey-config";
 
@@ -103,10 +110,35 @@ describe("the page in Vaalcore", () => {
     ["About", About, "Check now"],
     ["Debug", Debug, "Record all key presses"],
     ["General", General, "Enable the Library widget"],
+    ["General", General, "Fully hide overlay when it loses focus"],
+    ["Price check", PriceCheck, "Initial clipboard check delay"],
+    ["Stash prices", StashPrices, ">Highlight<"],
+    ["Guided setup, overlays", SetupOverlays, "Expedition"],
   ])("hides on the page %s what it cannot do", async (_, page, text) => {
     expect(await render(page)).not.toContain(text);
     Reflect.deleteProperty(globalThis, "vaalcoreHost");
     expect(await render(page)).toContain(text);
+  });
+
+  it("offers the delay of a copy where the host waits for one", async () => {
+    vi.stubGlobal("vaalcoreHost", { hasCopyDelay: true });
+
+    expect(await render(PriceCheck)).toContain("Initial clipboard check delay");
+  });
+
+  it("does not count saved Expedition prices for the guided setup, and keeps them in the config", () => {
+    const priceCheck = requireWidget<PriceCheckWidget>(
+      "price-check",
+      AppConfig(),
+    );
+    requireWidget<StashPricesWidget>("stash-prices", AppConfig()).enabled =
+      false;
+    priceCheck.expeditionPrices = true;
+
+    expect(doneSteps(AppConfig(), NO_LINK).overlays).toBe(false);
+    expect(priceCheck.expeditionPrices).toBe(true);
+    Reflect.deleteProperty(globalThis, "vaalcoreHost");
+    expect(doneSteps(AppConfig(), NO_LINK).overlays).toBe(true);
   });
 
   it("draws no Library widget, also when a saved config shows it", async () => {

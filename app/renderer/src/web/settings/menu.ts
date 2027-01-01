@@ -1,4 +1,5 @@
 import { canAskAi } from "../ask-ai/widget";
+import { isVaalcore } from "../vaalcore";
 
 /** A page of the Settings window. `SettingsWindow.vue` maps each name to its component. */
 export type SettingsPage =
@@ -41,6 +42,10 @@ export function isSubPage(page: SettingsPage, group: SettingsPage[]): boolean {
   return group[0] !== page && SUB_PAGES.includes(page);
 }
 
+/** Vaalcore takes no picture of the game, so it finds no Expedition rewards. */
+const isShown = (page: SettingsPage) =>
+  page !== "expedition-prices" || !isVaalcore();
+
 /** Returns the menu's groups of pages for a widget type, or for the whole window when no type is given. */
 export function menuPages(type?: string): SettingsPage[][] {
   switch (type) {
@@ -63,7 +68,7 @@ export function menuPages(type?: string): SettingsPage[][] {
         ["hotkeys", "chat"],
         ["general"],
         PRICE_CHECK,
-        PRICE_OVERLAY,
+        PRICE_OVERLAY.filter(isShown),
         ["maps", "item-check", ...(canAskAi() ? (["ask-ai"] as const) : [])],
         ["leveling"],
         ["setup", "help", "config-file", "debug", "about"],

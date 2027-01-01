@@ -113,7 +113,7 @@ This page lists the chat commands that Kalandra types into the game chat, each w
 | **Keep active widget buttons visible** | Off | When on, the main button bar also has a button for each open widget, which hides it. |
 | **Always fully close the overlay instead of hiding it** | Off | When on, closing the price check window or clicking the background always returns to the game. When off, closing the price check window while it shows the [built-in browser](/quick-start#terms) closes only that window. |
 | **Always show the overlay, even when the game is not active** | Off | When on, the overlay stays in view over the other programs while you use them, except for the button above the XP bar, and your clicks go through it to them. It takes clicks again when you return to the game. The hotkeys still work only while the game is active. A price check that you did not click into closes when the cursor moves away from it, as in the game. |
-| **Fully hide overlay when it loses focus instead of making it transparent.** | Off | When on, Kalandra hides the overlay window while the game is active and no widget is shown. When off, the window stays over the game and draws nothing. On or off, the overlay window hides while another program is active, unless **Always show the overlay, even when the game is not active** is on. The hint under it says this can improve performance on some systems and can cause flickering. |
+| **Fully hide overlay when it loses focus instead of making it transparent.** | Off | Vaalcore does not have it. When on, Kalandra hides the overlay window while the game is active and no widget is shown. When off, the window stays over the game and draws nothing. On or off, the overlay window hides while another program is active, unless **Always show the overlay, even when the game is not active** is on. The hint under it says this can improve performance on some systems and can cause flickering. |
 | **Enable the Library widget (logs items to a CSV file)** | Off | Vaalcore does not have it. Adds the Library widget, which writes items to a CSV file while a session runs in it, to the main button bar. The line under it names the folder. [Item data](/item-data) documents it. |
 | **Import settings from Exiled Exchange 2** | | Loads the settings of Exiled Exchange 2 into this window, when it has some on this computer. The font and the color theme stay as they are. **Save** uses the imported settings, also with the automatic saving on. See [Moving from Exiled Exchange 2](/download#moving-from-exiled-exchange-2). |
 
@@ -156,7 +156,7 @@ since the Appraiser Overlay needs it too.
 | **Use alternative Stash / Expedition price checking** | Off | Prices only the items and gems you click. While it is off, [a whole tab](/stash-prices#price-a-whole-tab) and [every gem](/expedition-prices#search-every-gem-at-once) get their prices without a click. It is checked and gray while Kalandra's server does not allow that. |
 
 - **Stash prices** has the settings of the [stash prices](/stash-prices#settings).
-- **Expedition prices** turns the [Expedition prices](/expedition-prices) on or off, and sets whether
+- **Expedition prices**, which Vaalcore does not have, turns the [Expedition prices](/expedition-prices) on or off, and sets whether
   [gems](/expedition-prices#skill-and-support-gems) are compared by their exact level.
 - **Ritual prices** turns the [Ritual prices](/ritual-prices) on or off.
 

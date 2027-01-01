@@ -84,6 +84,10 @@ them installed and signed in. The app looks for it in the folders of `PATH` and 
   server, and Vaalcore does not ask for that file ([ADR-0018](../docs/dev/adr/ADR-0018-appraiser-can-be-removed.md)).
 - Updates by itself, the Library widget, which records items, and the log of all key presses. The page hides their
   settings and keeps what is saved.
+- The switches for valuable and trash items on the page "Stash prices". An item that you click always shows its price or
+  the mark for trash.
+- The delay before the first look at the clipboard, on a Mac and on Windows. The system tells the app when the game has
+  copied an item.
 - The status of a page that fails in the built-in browser. The site's own error page shows instead.
 
 On Linux the overlay needs X11 or XWayland, in which the game runs too.

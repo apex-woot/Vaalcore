@@ -90,7 +90,10 @@ impl Views {
         let bridge = format!(
             "{}Object.assign(window.vaalcoreHost, {});",
             include_str!("bridge.js"),
-            MiddleClick::IS_SUPPORTED
+            json!({
+                "hasMiddleClick": MiddleClick::IS_SUPPORTED,
+                "hasCopyDelay": platform::clipboard_count().is_none(),
+            })
         );
         let builder = WebViewBuilder::new_with_web_context(context)
             .with_id(PAGE_ID)

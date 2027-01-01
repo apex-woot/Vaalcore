@@ -151,7 +151,7 @@
       </div>
     </div>
 
-    <div class="border-2 rounded border-gray-700 mb-2">
+    <div v-if="hasCopyDelay()" class="border-2 rounded border-gray-700 mb-2">
       <div class="bg-gray-700 p-2 mb-2">{{ t(":warn_advanced") }}</div>
 
       <div class="mb-2 mx-2">
@@ -187,7 +187,7 @@ import BrowserLinkSetting from "./BrowserLinkSetting.vue";
 import BuiltInBrowserSetting from "./BuiltInBrowserSetting.vue";
 import LeagueAndAccount from "./LeagueAndAccount.vue";
 import { numberSetter } from "../typed-values";
-import { isVaalcore } from "../vaalcore";
+import { hasCopyDelay, isVaalcore } from "../vaalcore";
 
 export default defineComponent({
   name: "price_check.name",
@@ -213,6 +213,7 @@ export default defineComponent({
     return {
       t,
       isVaalcore,
+      hasCopyDelay,
       showSeller: configModelValue(() => configWidget.value, "showSeller"),
       activateStockFilter: configModelValue(
         () => configWidget.value,

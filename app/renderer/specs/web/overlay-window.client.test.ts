@@ -261,6 +261,21 @@ describe("OverlayWindow.vue", { timeout: 30_000 }, () => {
     expect(isDrawn(body, XP_TRACKER)).toBe(false);
   });
 
+  it.each([
+    ["Kalandra", undefined, true],
+    ["Vaalcore, which logs no key presses", {}, false],
+  ])("shows a saved log of the keys in %s: %s", async (_, host, isShown) => {
+    if (host) vi.stubGlobal("vaalcoreHost", host);
+    const body = await mountOverlay(testWidgets([]));
+    expect(renderStates()).toEqual([false]);
+
+    actual.AppConfig().logKeys = true;
+    await nextTick();
+
+    expect(renderStates()).toEqual(isShown ? [false, true] : [false]);
+    expect(descendants(body).some((node) => node.tag === "pre")).toBe(isShown);
+  });
+
   it("draws an invisible-on-blur widget only while the overlay is active, and keeps it shown for the next time", async () => {
     const body = await mountOverlay(testWidgets([MENU]));
     expect(renderStates()).toEqual([false]);
