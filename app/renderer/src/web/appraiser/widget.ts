@@ -1,4 +1,5 @@
 import type { Anchor, Widget } from "@/web/overlay/widgets";
+import { isVaalcore } from "@/web/vaalcore";
 import {
   DEFAULT_INTERVAL_MINUTES,
   DEFAULT_SEARCH_BUDGET,
@@ -17,7 +18,7 @@ export interface AppraiserWidget extends Widget, ReaderSettings {
   controllerLayout: boolean;
 }
 
-/** Returns the widget's config in a new config. The appraiser is on, for a user who turns on the price overlay. */
+/** Returns the widget's config in a new config. The appraiser is on, for a user who turns on the price overlay, but off in Vaalcore, where nobody can stop it from a server. */
 export function appraiserDefault(): AppraiserWidget {
   return {
     wmId: 0,
@@ -27,7 +28,7 @@ export function appraiserDefault(): AppraiserWidget {
     wmZorder: null,
     wmFlags: ["invisible-on-blur"],
     anchor: { pos: "tl", x: 5, y: 12 },
-    enabled: true,
+    enabled: !isVaalcore(),
     tabName: "kalandra",
     intervalMinutes: DEFAULT_INTERVAL_MINUTES,
     searchPace: DEFAULT_SEARCH_PACE,

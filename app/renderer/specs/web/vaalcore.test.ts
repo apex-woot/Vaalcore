@@ -15,6 +15,7 @@ import {
 import type { IpcEventPayload } from "@ipc/types";
 import { present } from "@specs/present";
 import { createServerSwitch } from "@/web/appraiser/server-switch";
+import { appraiserDefault } from "@/web/appraiser/widget";
 import { Host } from "@/web/background/IPC";
 import { AppConfig } from "@/web/Config";
 import type { PriceCheckWidget } from "@/web/overlay/widgets";
@@ -75,7 +76,7 @@ describe("the page in Vaalcore", () => {
     vi.unstubAllGlobals();
   });
 
-  it("never asks Kalandra's server whether the appraiser may run, and keeps it off", async () => {
+  it("never asks Kalandra's server whether the appraiser may run, and allows it", async () => {
     vi.useFakeTimers();
     const serverSwitch = createServerSwitch();
 
@@ -83,7 +84,13 @@ describe("the page in Vaalcore", () => {
     await vi.advanceTimersByTimeAsync(60 * 60_000);
 
     expect(Host.proxy).not.toHaveBeenCalled();
-    expect(serverSwitch.isAllowed()).toBe(false);
+    expect(serverSwitch.isAllowed()).toBe(true);
+  });
+
+  it("has the appraiser off in a new config", () => {
+    expect(appraiserDefault().enabled).toBe(false);
+    Reflect.deleteProperty(globalThis, "vaalcoreHost");
+    expect(appraiserDefault().enabled).toBe(true);
   });
 
   it("has no currency flip, and keeps its hotkey in the config", () => {

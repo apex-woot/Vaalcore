@@ -1255,6 +1255,69 @@ describe("upgradeConfig", () => {
     },
   );
 
+  describe("in Vaalcore", () => {
+    beforeAll(() => {
+      vi.stubGlobal("vaalcoreHost", {});
+    });
+    afterAll(() => {
+      vi.unstubAllGlobals();
+    });
+
+    /** Returns the config that the last version saved, with these settings of the stash prices. */
+    function savedBefore(stashPrices: object): Config {
+      const file = path.resolve(__dirname, "../saved-configs/vaalcore-64.json");
+      const config: Config = JSON.parse(fs.readFileSync(file, "utf8"));
+      Object.assign(stashPricesOf(config), stashPrices);
+      return config;
+    }
+
+    it.each([true, false])(
+      "has the appraiser on as the stash prices were, with the settings of the tab: %s",
+      (enabled) => {
+        const tab = {
+          tabName: "sell",
+          quadTab: true,
+          folderTab: true,
+          controllerLayout: true,
+          intervalMinutes: 30,
+          searchBudget: 250,
+        };
+        const marks = {
+          highlightValuable: true,
+          highlightTrash: true,
+          trashThreshold: { amount: 7, currency: "exalted" },
+        };
+        // Else the < 65 step takes an unused tab out of its folder
+        const placed = { gridCorrection: { unit: "px", left: 3, top: 0 } };
+        const upgraded = upgrade(
+          savedBefore({ enabled, ...tab, ...marks, ...placed }),
+        );
+
+        expect(appraiserOf(upgraded)).toMatchObject({ enabled, ...tab });
+        expect(stashPricesOf(upgraded)).toMatchObject({ enabled, ...marks });
+      },
+    );
+
+    it("has the appraiser off in a new config, and in one whose version had none", () => {
+      const config = asSaved(actual.defaultConfig());
+      expect(appraiserOf(config)).toHaveProperty("enabled", false);
+
+      config.configVersion = 76;
+      config.widgets = withoutAppraiser(config);
+      stashPricesOf(config).enabled = true;
+      expect(appraiserOf(upgrade(config))).toHaveProperty("enabled", false);
+    });
+
+    it("keeps the choice of a config that has the appraiser", () => {
+      for (const enabled of [true, false]) {
+        const config = asSaved(actual.defaultConfig());
+        config.configVersion = 77;
+        Object.assign(appraiserOf(config), { enabled });
+        expect(appraiserOf(upgrade(config))).toHaveProperty("enabled", enabled);
+      }
+    });
+  });
+
   it("adds the appraiser to a version 76 config", () => {
     const expected = asSaved(actual.defaultConfig());
     const config = asSaved(expected);
@@ -1472,6 +1535,7 @@ describe("initConfig", () => {
   });
 
   it("keeps every choice of Vaalcore's last version before this one, and both of its widgets", async () => {
+    vi.stubGlobal("vaalcoreHost", {});
     // Saved by that version, with made-up choices
     const file = path.resolve(__dirname, "../saved-configs/vaalcore-64.json");
     const saved: Config = JSON.parse(fs.readFileSync(file, "utf8"));
@@ -1534,10 +1598,13 @@ describe("initConfig", () => {
     ).toMatchObject({
       enabled: true,
       tabName: "dump",
+      quadTab: false,
       folderTab: true,
       intervalMinutes: 10,
       searchBudget: 300,
+      maxItems: 144,
     });
+    Reflect.deleteProperty(globalThis, "vaalcoreHost");
   });
 
   it.each(VERSIONS)(

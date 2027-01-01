@@ -1,3 +1,4 @@
+import { isVaalcore } from "@/web/vaalcore";
 import type { GridCorrection } from "./stash-grid";
 
 /** Adds the settings of version 46 to each stash prices widget of a saved config, with that version's defaults. */
@@ -62,7 +63,8 @@ export function addMaxItems(widgets: Array<Record<string, unknown>>): void {
 
 /**
  * Adds the widget of the appraiser to a saved config, with the settings that the stash prices had for it before version 75. It is
- * off only when the user chose to price with clicks.
+ * off only when the user chose to price with clicks. Vaalcore priced the tab whenever the stash prices were on, so there it is on
+ * only for a config that still has the tab's settings in them.
  */
 export function addAppraiser(config: {
   widgets: Array<Record<string, unknown>>;
@@ -71,6 +73,7 @@ export function addAppraiser(config: {
   const { widgets } = config;
   if (widgets.some((widget) => widget.wmType === "appraiser")) return;
   const stash = widgets.find((widget) => widget.wmType === "stash-prices");
+  const pricedTab = stash?.enabled === true && stash.tabName !== undefined;
   widgets.push({
     wmId: Math.max(0, ...widgets.map((widget) => Number(widget.wmId))) + 1,
     wmType: "appraiser",
@@ -79,7 +82,7 @@ export function addAppraiser(config: {
     wmZorder: null,
     wmFlags: ["invisible-on-blur"],
     anchor: stash?.anchor ?? { pos: "tl", x: 5, y: 12 },
-    enabled: config.alternativePricing !== true,
+    enabled: isVaalcore() ? pricedTab : config.alternativePricing !== true,
     tabName: stash?.tabName ?? "kalandra",
     intervalMinutes: stash?.intervalMinutes ?? 10,
     searchBudget: stash?.searchBudget ?? 400,

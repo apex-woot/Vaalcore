@@ -23,7 +23,7 @@ function readsOn(file: unknown): boolean {
   );
 }
 
-/** Creates the state of the server's switch, which is off until the server says that it is on. */
+/** Creates the state of the server's switch, which is off until the server says that it is on. Vaalcore has no such switch. */
 export function createServerSwitch() {
   const isOn = shallowRef(false);
   /** When the server last answered, or null. */
@@ -48,7 +48,7 @@ export function createServerSwitch() {
     }
   }
 
-  /** Asks the server now, and again after each answer. Vaalcore sends nothing to Kalandra's server for it, so its appraiser stays off. */
+  /** Asks the server now, and again after each answer. Vaalcore sends nothing to Kalandra's server for it. */
   async function check(): Promise<void> {
     if (isVaalcore()) return;
     const id = ++runId;
@@ -71,8 +71,8 @@ export function createServerSwitch() {
 
   return {
     answeredAt,
-    /** Returns whether the server's last answer was on and is not too old. */
-    isAllowed: () => isOn.value && isFresh(),
+    /** Returns whether the server's last answer was on and is not too old, and always true in Vaalcore, which never asks. */
+    isAllowed: () => isVaalcore() || (isOn.value && isFresh()),
     check,
     /** Forgets the answer and asks no more. */
     stop() {
