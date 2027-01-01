@@ -382,12 +382,14 @@ impl App {
             PageMessage::BrowserOpen { url } if proxy::is_trade_site(&url) => {
                 let overlay = &mut self.overlay;
                 if let Err(error) = overlay.views.open_in_browser(&overlay.panel, &url) {
+                    overlay.views.refuse_load(&url);
                     self.log(&format!(
                         "error [Browser] The built-in browser did not open: {error}"
                     ));
                 }
             }
-            PageMessage::BrowserOpen { .. } => {
+            PageMessage::BrowserOpen { url } => {
+                self.overlay.views.refuse_load(&url);
                 self.log(
                     "warn [Page] Blocked a web view that opens an address outside the trade sites",
                 );

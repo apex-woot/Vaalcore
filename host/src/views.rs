@@ -24,6 +24,10 @@ const PAGE_ID: &str = "page";
 /// How long a site gets to answer before the page shows an error.
 const LOAD_TIME: Duration = Duration::from_secs(30);
 
+/// Chromium's codes, which `page-load.ts` knows.
+const TIMED_OUT: i32 = -118;
+const BLOCKED: i32 = -20;
+
 /// What `bridge.js` posts.
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
@@ -81,9 +85,10 @@ impl Views {
         // It lives as long as the program, like the two views that need it
         let context = Box::leak(Box::new(WebContext::new(Some(files::data_folder().join("web")))));
         let events = proxy.clone();
-        // The page offers middle clicks as hotkeys only where the host can take them from the game
+        // The page offers middle clicks as hotkeys only where the host can take them from the game, and a delay of the copy
+        // only where nothing tells the host that the clipboard has changed
         let bridge = format!(
-            "{}window.vaalcoreHost.hasMiddleClick = {};",
+            "{}Object.assign(window.vaalcoreHost, {});",
             include_str!("bridge.js"),
             MiddleClick::IS_SUPPORTED
         );
@@ -229,12 +234,21 @@ impl Views {
     /// Tells the page about a site that has not answered.
     pub fn check_load(&mut self) {
         if let Some((url, _)) = self.loading.take_if(|(_, end)| *end < Instant::now()) {
-            // Chromium's code for a timeout, which `page-load.ts` knows
-            let detail = json!({
-                "errorCode": -118, "errorDescription": "", "validatedURL": url, "isMainFrame": true,
-            });
-            self.send_browser_event("did-fail-load", detail);
+            self.fail_load(&url, TIMED_OUT);
         }
+    }
+
+    /// Opens nothing and tells the page so, which otherwise waits for the site.
+    pub fn refuse_load(&mut self, url: &str) {
+        self.close_browser();
+        self.fail_load(url, BLOCKED);
+    }
+
+    fn fail_load(&self, url: &str, code: i32) {
+        let detail = json!({
+            "errorCode": code, "errorDescription": "", "validatedURL": url, "isMainFrame": true,
+        });
+        self.send_browser_event("did-fail-load", detail);
     }
 
     /// The value of a `Cookie` header, with what the user's sign-in in the built-in browser left.
