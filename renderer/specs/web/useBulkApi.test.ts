@@ -150,7 +150,7 @@ describe("useShownRows", () => {
   let bulk: ReturnType<typeof useBulkApi>;
   let held: Answer[];
   let selected: ShallowRef<keyof BulkSearchExtended>;
-  let ready: ShallowRef<boolean>;
+  let mayLoad: ShallowRef<boolean>;
   let rows: ComputedRef<Array<PricingResult | undefined>>;
 
   beforeEach(() => {
@@ -158,8 +158,8 @@ describe("useShownRows", () => {
     held = holdSearches();
     bulk = useBulkApi();
     selected = shallowRef("xchgChaos");
-    ready = shallowRef(true);
-    rows = useShownRows(bulk.result, selected, ready);
+    mayLoad = shallowRef(true);
+    rows = useShownRows(bulk.result, selected, mayLoad);
   });
 
   it("loads a tab that the first search left out when it is shown", async () => {
@@ -175,23 +175,21 @@ describe("useShownRows", () => {
     expect(rows.value[0]).toEqual(LISTING);
   });
 
-  it("loads the shown tab only once the results show", async () => {
-    ready.value = false;
-    selected.value = "xchgExalted";
+  it("shows the rows of the first search at once, and waits only to load a tab that it left out", async () => {
+    mayLoad.value = false;
+    selected.value = "xchgStable";
     const current = search(bulk, "league");
-    held[0].resolve(withoutExalted());
+    held[0].resolve([offers("divine", 30, [LISTING]), null, null]);
     await current;
-    await settle();
-
-    expect(held).toHaveLength(1);
-    expect(rows.value[0]).toBeUndefined();
-
-    ready.value = true;
-    await settle();
-    held[1].resolve([offers("exalted", 12, [LISTING])]);
-    await settle();
-
     expect(rows.value[0]).toEqual(LISTING);
+
+    selected.value = "xchgExalted";
+    await settle();
+    expect(held).toHaveLength(1);
+
+    mayLoad.value = true;
+    await settle();
+    expect(held).toHaveLength(2);
   });
 
   it("loads no tab that a new result replaces in the same update", async () => {

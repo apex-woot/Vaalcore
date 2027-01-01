@@ -75,14 +75,18 @@ relative times such as the listing ages are written in it. It empties the messag
 file that does not load leaves the language as it was. `specs/web/i18n-loader.test.ts` checks this, the English text
 for a key a language lacks, and the `:` keys of `useI18nNs(name)`, which read `name.key`.
 
-- `init(lang)` runs once from `renderer/src/main.ts`. It loads `CLIENT_STRINGS_REF` (the English client strings),
-  `item-drop.json` and `patrons.json`, then calls `loadForLang(lang)`. A change to the language setting calls
+- `init(lang, tradeListsLoad)` runs once from `renderer/src/main.ts`. It loads `CLIENT_STRINGS_REF` (the English client strings),
+  `item-drop.json` and `patrons.json`, then calls `loadForLang` with the same arguments. A change to the language setting calls
   `loadForLang` again. `specs/data/patrons.test.ts` checks that each `patrons.json` row has a name used once, a
   whole number of months and a `style` from 1 to 5, the tiers the Settings window shows.
-- `loadForLang(lang)` loads `CLIENT_STRINGS` from `data/<lang>/client_strings.js` (through
+- `loadForLang(lang, tradeListsLoad)` loads `CLIENT_STRINGS` from `data/<lang>/client_strings.js` (through
   `client-string-loader.ts`), the items and the stats, builds the rune, soul core and catalyst lookups
   (`loadUltraLateItems`), and downloads the trade site's item and stat lists through `tradeLists()` in
-  `trade-lists.ts`. A failed download is logged with `console.error` and keeps the trade lookups as they were.
+  `trade-lists.ts`. A failed download is logged with `console.error`, and the lookups read the lists of a later one.
+  It waits for this download by default. `main.ts` passes `"in background"`, so the app opens while the trade site is
+  slow or down. `tradeListsLoading()` returns a promise while no list is there and the first download runs, and the
+  promise ends without an error when the download fails. The price check and the two pricers of the stash prices wait
+  for it before they read an item. The item info and Ask AI read the shown item again after it.
   After the lookups it calls `markItemDataLoaded()` from `loads.ts`. The module variables are not reactive, so code
   that builds lists from them uses `cachePerDataLoad(build)` from `loads.ts`: it builds each key's value once per
   load, and a computed that calls it runs again after the next load.
@@ -200,7 +204,8 @@ has the text and the expected fields) and `specs/Parser/mods.ts`. A case built b
 comment, and [host task 020](../host/tasks/020-copy-items-for-hand-built-parser-cases.md) lists the copies that
 would replace them. `specs/Parser/whole-item.test.ts` parses whole items, such as fractured, unidentified and
 corrupted ones and a waystone, and compares their properties, modifier counts and runes with their `TestItem`. The suites in `specs/data/` cover the loader and its lookups, and
-`specs/data/fetchData.test.ts` a data file that the server does not return.
+`specs/data/trade-lists-in-background.test.ts` a trade site that never answers, answers late or fails,
+`specs/web/app-start.client.test.ts` that `main.ts` opens the app then, and `specs/data/fetchData.test.ts` a data file that the server does not return.
 [specs/vitest.setup.ts](../../../renderer/specs/vitest.setup.ts) is the Vitest setup file. It replaces `@/web/Config`
 with a mock config, connects the parser settings to it, connects the data loader to the trade lists of
 `useTradeData()`, and replaces `Host` with a mock whose `proxy` returns the trade site's `data/stats` and

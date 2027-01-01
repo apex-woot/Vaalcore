@@ -19,7 +19,7 @@ import {
   statsByMatcherText,
   statsOfRecord,
 } from "./stats-by-matcher";
-import { tradeLists } from "./trade-lists";
+import { type TradeLists, tradeLists } from "./trade-lists";
 import { withoutZeroWidth } from "./zero-width";
 import { GEM, ItemCategory } from "@/parser/meta";
 import { ItemRarity } from "@/parser/ParsedItem";
@@ -224,12 +224,18 @@ export function stat(text: string) {
   return text;
 }
 
-export async function init(lang: string) {
+/** Whether a load of the game data ends with the trade lists, or before them, as the app's do: the site can be down. */
+type TradeListsLoad = "awaited" | "in background";
+
+export async function init(
+  lang: string,
+  tradeListsLoad: TradeListsLoad = "awaited",
+) {
   CLIENT_STRINGS_REF = await loadClientStrings("en");
   ITEM_DROP = await (await fetchData("item-drop.json")).json();
   APP_PATRONS = await (await fetchData("patrons.json")).json();
 
-  await loadForLang(lang);
+  await loadForLang(lang, tradeListsLoad);
 
   const missing = [];
 
@@ -246,13 +252,39 @@ export async function init(lang: string) {
   DELAYED_STAT_VALIDATION.clear();
 }
 
-export async function loadForLang(lang: string) {
+export async function loadForLang(
+  lang: string,
+  tradeListsLoad: TradeListsLoad = "awaited",
+) {
   CLIENT_STRINGS = await loadClientStrings(lang);
   await loadItems(lang);
   await loadStats(lang);
   loadUltraLateItems();
   markItemDataLoaded();
-  await loadTradeData();
+  const load = startTradeDataLoad();
+  if (tradeListsLoad === "awaited") await load;
+}
+
+let firstTradeLoad: Promise<void> | undefined;
+
+/**
+ * Returns the end of the first download of the trade lists, or undefined when it has ended, also without the lists.
+ * Until then a parsed item can lack what only these lists have, so a caller that searches with it waits.
+ */
+export function tradeListsLoading() {
+  return firstTradeLoad;
+}
+
+function startTradeDataLoad() {
+  const lists = tradeLists();
+  const load: Promise<void> = loadTradeData(lists).then(() => {
+    // A change of language can have replaced this download
+    if (firstTradeLoad !== load) return firstTradeLoad;
+    firstTradeLoad = undefined;
+  });
+  // The lookups use the lists of an earlier download until this one ends
+  if (!lists.items.size) firstTradeLoad = load;
+  return load;
 }
 
 export function loadUltraLateItems() {
@@ -398,14 +430,8 @@ function groupAugments(augmentList: BaseType[]): AugmentGroup<BaseType> {
   return grouped;
 }
 
-async function loadTradeData() {
-  const trade = tradeLists();
-  const error = await trade.load();
-  if (error) {
-    console.error("Failed to load trade data:", error);
-    return;
-  }
-
+async function loadTradeData(trade: TradeLists) {
+  // Set before the download, so that a later one that works is enough after a failure
   TRADE_ITEM_BY_REF = function (
     itemQuery: {
       baseType?: string;
@@ -497,4 +523,7 @@ async function loadTradeData() {
       [x: string]: string[];
     };
   };
+
+  const error = await trade.load();
+  if (error) console.error("Failed to load trade data:", error);
 }

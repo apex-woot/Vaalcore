@@ -56,20 +56,22 @@ describe("the trade lists of the data loader", () => {
     });
   });
 
-  it("sets no trade lookups when the download fails", async () => {
+  it("finds the items of a later download after a failed one", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.resetModules();
     const data = await import("@/assets/data");
     const { setTradeLists: setFresh } = await import(
       "@/assets/data/trade-lists"
     );
-    lists.items = new Set(["Temple Maul"]);
     lists.error = "The trade site request failed (status 503).";
     setFresh(lists);
 
     await data.init("en");
 
     expect(data.TRADE_ITEM_BY_REF({ name: "Temple Maul" })).toBeUndefined();
+
+    lists.items = new Set(["Temple Maul"]);
+    expect(data.TRADE_ITEM_BY_REF({ name: "Temple Maul" })).toHaveLength(1);
   });
 
   it("fails the load when the app has not set the lists", async () => {

@@ -1,6 +1,10 @@
 <template>
-  <div v-if="priceData" class="flex items-center pb-4" style="min-height: 3rem">
-    <div v-if="!slowdown.isReady.value" class="flex flex-1 justify-center">
+  <div
+    v-if="priceData || isLoading"
+    class="flex items-center pb-4"
+    style="min-height: 3rem"
+  >
+    <div v-if="!priceData" class="flex flex-1 justify-center">
       <div><i class="fas fa-dna fa-spin text-gray-600"></i></div>
       <i18n-t keypath="trade_result.getting_price" class="pl-2">
         <span class="text-gray-600">{{ t(":getting_price_from") }}</span>
@@ -133,7 +137,7 @@
 </template>
 
 <script lang="ts">
-import { defineComponent, PropType, computed, watch } from "vue";
+import { defineComponent, PropType, computed } from "vue";
 import { useI18nNs } from "@/web/i18n";
 import { CurrencyValue, usePoeninja } from "@/web/background/Prices";
 import { getDetailsId } from "./getDetailsId";
@@ -141,13 +145,10 @@ import { TradeVolume, tradeVolume } from "./trade-volume";
 import ItemQuickPrice from "@/web/ui/ItemQuickPrice.vue";
 import VueApexcharts from "vue3-apexcharts";
 import { ParsedItem } from "@/parser";
-import { artificialSlowdown } from "../trade/artificial-slowdown";
 import { ItemFilters } from "../filters/interfaces";
 import { priceCheckConfig } from "@/web/price-check/price-check-config";
 import UiItemImg from "@/web/ui/UiItemImg.vue";
 import CoreCurrencyImg from "@/web/ui/CoreCurrencyImg.vue";
-
-const slowdown = artificialSlowdown(800);
 
 export default defineComponent({
   components: {
@@ -168,21 +169,20 @@ export default defineComponent({
   },
   setup(props) {
     const { t } = useI18nNs("trade_result");
-    const { findPriceByQuery, autoCurrency } = usePoeninja();
+    const { findPriceByQuery, autoCurrency, initialLoading, loadedAt } =
+      usePoeninja();
 
     const volumeSetting = computed(() => priceCheckConfig().currencyVolume);
 
-    watch(
-      () => props.item,
-      (item) => {
-        slowdown.reset(item);
-      },
-      { immediate: true },
+    const detailsId = computed(() => getDetailsId(props.item));
+    const isLoading = computed(
+      () => detailsId.value !== undefined && initialLoading(),
     );
 
     const priceData = computed(() => {
-      const detailsId = getDetailsId(props.item);
-      const entry = detailsId && findPriceByQuery(detailsId);
+      // Only loadedAt and initialLoading tell Vue about a new price file
+      const entry =
+        loadedAt.value && detailsId.value && findPriceByQuery(detailsId.value);
       if (!entry) return;
       const price = autoCurrency(
         entry.primaryValue,
@@ -219,7 +219,7 @@ export default defineComponent({
       openNinja() {
         if (priceData.value) window.open(priceData.value.url);
       },
-      slowdown,
+      isLoading,
       volumeSetting,
     };
   },

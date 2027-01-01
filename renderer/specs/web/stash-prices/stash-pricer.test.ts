@@ -233,6 +233,21 @@ describe("the stash pricer", () => {
     });
   });
 
+  it("searches nothing before the trade lists are there, and starts once they are", async () => {
+    const lists = Promise.withResolvers<void>();
+    const loads = vi
+      .spyOn(await import("@/assets/data"), "tradeListsLoading")
+      .mockReturnValue(lists.promise);
+    await show([listing("hammer", HAMMER)], PACE);
+    expect(site.searches).toEqual([]);
+    expect(pricer.state.status).toBe("no-prices");
+
+    loads.mockRestore();
+    lists.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(site.searches).toHaveLength(1);
+  });
+
   describe("a unique with high rolls", () => {
     /** The saved amulet, whose Strength is the best, with the best flask roll too. */
     function bestAmulet() {

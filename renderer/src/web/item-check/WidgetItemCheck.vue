@@ -54,6 +54,7 @@ export default {
 import { computed, ref } from "vue";
 import { injectWidgetManager } from "@/web/overlay/injections";
 import { MainProcess } from "@/web/background/IPC";
+import { tradeListsLoading } from "@/assets/data";
 import { ItemCategory, ItemRarity, parseClipboard, ParsedItem } from "@/parser";
 import { registerActions } from "./hotkeyable-actions";
 
@@ -81,6 +82,10 @@ MainProcess.onEvent("MAIN->CLIENT::item-text", (e) => {
   if (item.value) {
     wm.show(props.config.wmId);
   }
+  void tradeListsLoading()?.then(() => {
+    if (props.config.wmWants !== "show") return;
+    item.value = parseClipboard(e.clipboard).unwrapOr(null);
+  }); // The download ends without the lists too
 });
 
 props.config.wmWants = "hide";

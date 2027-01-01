@@ -129,17 +129,19 @@ export function useBulkApi() {
   return { error, result, search };
 }
 
-/** Returns the rows of the shown tab, and loads the tab when the first search left it out. */
+/** Returns the rows of the shown tab, and loads the tab once `mayLoad` is true when the first search left it out. */
 export function useShownRows(
   result: Readonly<Ref<BulkSearchExtended | null>>,
   selected: Readonly<Ref<keyof BulkSearchExtended>>,
-  ready: Readonly<Ref<boolean>>,
+  mayLoad: Readonly<Ref<boolean>>,
 ) {
-  const shown = computed(() =>
-    ready.value ? result.value?.[selected.value] : undefined,
-  );
+  const shown = computed(() => result.value?.[selected.value]);
   // Runs after the window updates, so a new result's tab is selected before it loads
-  watch(shown, (tab) => tab?.load(), { flush: "post" });
+  watch(
+    () => (mayLoad.value ? shown.value : undefined),
+    (tab) => tab?.load(),
+    { flush: "post" },
+  );
 
   return computed(() => {
     const rows = new Array<PricingResult | undefined>(SHOWN_ROWS);

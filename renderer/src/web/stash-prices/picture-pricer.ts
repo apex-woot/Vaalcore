@@ -1,6 +1,7 @@
 /** Prices the items that the user clicks in the picture of the stash tab, from the text that the game copies. */
 
 import { computed, shallowReactive } from "vue";
+import { tradeListsLoading } from "@/assets/data";
 import type { ParsedItem } from "@/parser";
 import { parseClipboard } from "@/parser";
 import type { ListingPrice } from "./price-item";
@@ -59,7 +60,7 @@ export function createPicturePricer({
       ),
   );
 
-  return {
+  const pricer = {
     prices,
     /** Notes that the game copies an item now. Returns false for one that has a price or waits for it. */
     startCopy(id: string): boolean {
@@ -89,6 +90,13 @@ export function createPicturePricer({
         set(id, { status: "failed", message: "" });
         return;
       }
+      const lists = tradeListsLoading();
+      if (lists) {
+        void lists.then(() => {
+          if (state.clicked.get(id) === known) pricer.copied(id, text);
+        }); // The download ends without the lists too
+        return;
+      }
       const item = parseClipboard(text);
       if (item.isErr()) {
         set(id, { status: "cannot-read", reason: item.error });
@@ -104,9 +112,14 @@ export function createPicturePricer({
         if (state.clicked.get(id) === known) price(id, item.value, league);
       }); // The wait ends without a file too
     },
-    /** Drops the items that wait for their search, which can then be clicked again. */
+    /** Drops the items that wait for their text, a list or their search, which can then be clicked again. */
     dropQueue() {
       queue.dropQueue();
+      state.clicked = new Map(
+        [...state.clicked].filter(
+          ([, known]) => !("status" in known) || known.status !== "pricing",
+        ),
+      );
     },
     /** Forgets every item, for another picture. */
     clear() {
@@ -114,4 +127,5 @@ export function createPicturePricer({
       state.clicked = new Map();
     },
   };
+  return pricer;
 }

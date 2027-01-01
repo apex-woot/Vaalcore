@@ -1,4 +1,5 @@
 import { shallowReactive } from "vue";
+import { tradeListsLoading } from "@/assets/data";
 import type { ParsedItem } from "@/parser";
 import { logToMain } from "@/web/background/log-to-main";
 import { usePoeninja } from "@/web/background/Prices";
@@ -196,6 +197,13 @@ export function createStashPricer(sources: PricerSources) {
     if (prices.xchgRate.value === undefined) {
       state.status = "no-prices";
       return schedule(RETRY_MS);
+    }
+    // Each listing is parsed once, so the trade lists must be there first
+    const lists = tradeListsLoading();
+    if (lists) {
+      state.status = "no-prices";
+      void lists.then(run); // The download ends without the lists too
+      return;
     }
     settleWithoutSearch(league);
     const next = nextListing();

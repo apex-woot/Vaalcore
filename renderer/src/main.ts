@@ -23,14 +23,14 @@ async function start() {
   connectParserSettings();
   connectTradeLists();
   const i18nPlugin = await I18n.init(AppConfig().language);
-  await Data.init(AppConfig().language);
+  await Data.init(AppConfig().language, "in background");
   convertMapCheckMarks();
   await Host.init();
 
   watch(
     () => AppConfig().language,
     async () => {
-      await Data.loadForLang(AppConfig().language);
+      await Data.loadForLang(AppConfig().language, "in background");
       convertMapCheckMarks();
       await I18n.loadLang(AppConfig().language);
     },

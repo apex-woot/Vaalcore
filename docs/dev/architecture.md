@@ -182,8 +182,9 @@ client left after another one disconnects. [modules/ipc.md](modules/ipc.md) list
    tests, `npm run dev` and a build need them, so run it again after every data change. The table format and the
    nine languages: [modules/renderer-parser.md](modules/renderer-parser.md#the-game-data).
 3. At start, `init()` in `renderer/src/assets/data/index.ts` loads the files for the configured language from
-   `data/<lang>/`, which main serves with the page, the English client strings as `CLIENT_STRINGS_REF`, and the
-   trade site's stat and item lists through the proxy. A change of language loads the other language's files
+   `data/<lang>/`, which main serves with the page, the English client strings as `CLIENT_STRINGS_REF`. It
+   also starts the download of the trade site's stat and item lists through the proxy, and the app opens without
+   them. A change of language loads the other language's files
    (`loadForLang()`). A file that the server does not return fails the start with the file's name and status.
 4. `renderer/src/main.ts` runs the start steps through `startApp()` in `renderer/src/web/startup.ts`: the config;
    `connectParserSettings()` and `connectTradeLists()`, which pass the parser its settings and the data loader the

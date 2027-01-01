@@ -171,6 +171,7 @@ import OnlineFilter from "./OnlineFilter.vue";
 import TradeLinks from "./TradeLinks.vue";
 import { useBulkApi, useShownRows } from "./bulk-api";
 
+// The search of a tab that the first one left out waits, so a user who checks the next item sooner never sends it
 const slowdown = artificialSlowdown(900);
 
 export default defineComponent({
@@ -187,7 +188,15 @@ export default defineComponent({
   },
   setup(props) {
     const widget = computed(() => priceCheckConfig());
-    const { error, result, search } = useBulkApi();
+    const bulk = useBulkApi();
+
+    // The item changes before its search starts, and until then the result is that of the last one
+    const searchedItem = shallowRef<ParsedItem>();
+    const isSearched = computed(() => searchedItem.value === props.item);
+    const error = computed(() => (isSearched.value ? bulk.error.value : null));
+    const result = computed(() =>
+      isSearched.value ? bulk.result.value : null,
+    );
 
     const showBrowser = injectShowBrowser();
 
@@ -212,7 +221,7 @@ export default defineComponent({
       slowdown.isReady,
     );
 
-    watch(result, () => {
+    watch(bulk.result, () => {
       const stableTotal = result.value?.xchgStable.listed.value?.total;
       const exaltedTotal = result.value?.xchgExalted.listed.value?.total;
       const chaosTotal = result.value?.xchgChaos.listed.value?.total;
@@ -253,7 +262,8 @@ export default defineComponent({
       selectedResults,
       selectedCurr,
       execSearch: () => {
-        void search(props.item, props.filters); // search() sets error when it fails
+        searchedItem.value = props.item;
+        void bulk.search(props.item, props.filters); // search() sets error when it fails
       },
       showSeller: computed(() => widget.value.showSeller),
       getTradePage,

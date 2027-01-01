@@ -83,7 +83,7 @@ are the only code that sends trade requests without a key press, under the rules
   `createTradeRequest` through `requestTradeResultList`, fetches the 20 cheapest ids with `requestResults` (two
   fetches), and returns `suggestPrice()` of them, or `too-few`. A unique in the price file is searched too when `enableHighRolls()`
   (`high-rolls.ts`) turns on the filters of its high rolls; with too few listings it keeps the file's price with `isAtLeast`, never `trash`.
-- `status` is `off`, `no-league`, `no-prices` (the price file is not loaded), `reading` (the reader checks),
+- `status` is `off`, `no-league`, `no-prices` (the price file or the first download of the trade lists is not there), `reading` (the reader checks),
   `price-check-open`, `busy`, `budget-reached`, `rate-limited`, `pricing`, `waiting` (for the next search), `done`
   or `error`. `useStashPricer()` in `use-stash-pricer.ts` is the app's one pricer: it reads the widget's config and
   the reader's state, and calls `sync()` whenever the reader's listings change. `OverlayWindow.vue` creates it
@@ -93,6 +93,7 @@ are the only code that sends trade requests without a key press, under the rules
 
 1. Off: `stop()`. No queued or failed listing: `done`. After a trade error, nothing until the interval ends. No
    league: `no-league`, and no price file: `no-prices`; both retry after 30 seconds and call `queuePricesFetch()`.
+   While the trade lists load for the first time: `no-prices`, until `tradeListsLoading()` ends.
 2. Each queued listing is read with `listingItem()` once. An unreadable one is `cannot-read`, and one the price file
    prices or that only a bulk exchange finds is settled with `priceWithoutSearch()`, all without a request.
 3. The next listing to search is the newest queued one, then the first failed one. A search starts at least 15

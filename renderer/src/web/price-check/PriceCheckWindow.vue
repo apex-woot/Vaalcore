@@ -103,6 +103,10 @@
             :advanced-check="advancedCheck"
           />
         </template>
+        <div v-else class="py-2 px-4">
+          <i class="fas fa-info-circle text-gray-600"></i>
+          {{ t("Loading...") }}
+        </div>
         <div v-if="isBrowserShown" class="bg-gray-900 px-6 py-2 truncate">
           <i18n-t keypath="app.toggle_browser_hint" tag="div">
             <span class="bg-gray-400 text-gray-900 rounded px-1">{{
@@ -201,7 +205,7 @@ import CheckPositionCircle from "./CheckPositionCircle.vue";
 import AppTitleBar from "@/web/ui/AppTitlebar.vue";
 import ItemQuickPrice from "@/web/ui/ItemQuickPrice.vue";
 import { PriceCheckWidget, WidgetSpec } from "../overlay/interfaces";
-import { loadUltraLateItems } from "@/assets/data";
+import { loadUltraLateItems, tradeListsLoading } from "@/assets/data";
 import { useWindowArea } from "./window-area";
 import {
   dragTitleBar,
@@ -319,13 +323,32 @@ export default defineComponent({
           : 0,
     );
 
+    let lastCopy: unknown;
     MainProcess.onEvent("MAIN->CLIENT::item-text", (e) => {
       if (e.target !== "price-check") return;
 
-      item.value = handleItemPaste({
-        clipboard: e.clipboard,
-        item: e.item as ParsedItem,
-      });
+      lastCopy = e;
+      const readItem = () => {
+        item.value = handleItemPaste({
+          clipboard: e.clipboard,
+          item: e.item as ParsedItem,
+        });
+      };
+      // A search without an item or a stat that only the trade lists have would differ
+      const loading = e.item ? undefined : tradeListsLoading();
+      if (loading) {
+        item.value = null;
+        void loading.then(() => {
+          if (lastCopy !== e || props.config.wmWants !== "show") return;
+          readItem();
+          if (Host.isElectron && !e.focusOverlay && !wm.active.value) {
+            trackArea(e.position); // The side panels of the item make the area wider
+          }
+          if (item.value?.isOk()) queuePricesFetch();
+        }); // The download ends without the lists too
+      } else {
+        readItem();
+      }
       placeFor(e.position);
       if (Host.isElectron && !e.focusOverlay) {
         trackArea(e.position);
@@ -335,7 +358,7 @@ export default defineComponent({
       checkPosition.value = e.position;
       advancedCheck.value = e.focusOverlay;
 
-      if (item.value.isOk()) {
+      if (item.value?.isOk()) {
         queuePricesFetch();
       }
     });

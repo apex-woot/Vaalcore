@@ -8,6 +8,7 @@ import {
   type FakeNode,
 } from "@specs/fake-page";
 import { setupTests } from "@specs/vitest.setup";
+import { settle } from "../held-requests";
 import { type AskAiWidget, askAiDefault } from "@/web/ask-ai/widget";
 import WidgetAskAi from "@/web/ask-ai/WidgetAskAi.vue";
 import { init } from "@/web/i18n";
@@ -38,11 +39,20 @@ vi.mock("@/web/overlay/Widget.vue", () => ({
       slots.default,
   },
 }));
+const lists = vi.hoisted(() => ({
+  loading: undefined as Promise<void> | undefined,
+  known: new Set(["ring"]),
+}));
+vi.mock("@/assets/data", async (importActual) => ({
+  ...(await importActual<typeof import("@/assets/data")>()),
+  tradeListsLoading: () => lists.loading,
+}));
 vi.mock("@/parser", async (importActual) => {
   const { err, ok } = await import("neverthrow");
   return {
     ...(await importActual<typeof import("@/parser")>()),
-    parseClipboard: (text: string) => (text === "ring" ? ok({}) : err(text)),
+    parseClipboard: (text: string) =>
+      lists.known.has(text) ? ok({}) : err(text),
   };
 });
 
@@ -75,6 +85,8 @@ beforeEach(async () => {
 });
 afterEach(() => {
   app.unmount();
+  lists.loading = undefined;
+  lists.known = new Set(["ring"]);
   vi.unstubAllGlobals();
 });
 
@@ -96,6 +108,19 @@ it("tells the chat when the window closes, and keeps it for the same item", asyn
   await nextTick();
   expect(shown()).toContain("closed chat");
   await copy("ring");
+  expect(shown()).toContain("open chat");
+});
+
+it("reads the item again once the trade lists are there", async () => {
+  const download = Promise.withResolvers<void>();
+  lists.loading = download.promise;
+  await copy("item.unknown");
+  expect(shown()).toContain("Unknown Item");
+
+  lists.known.add("item.unknown");
+  download.resolve();
+  await settle();
+
   expect(shown()).toContain("open chat");
 });
 

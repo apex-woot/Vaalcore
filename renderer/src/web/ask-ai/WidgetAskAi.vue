@@ -44,6 +44,7 @@ export default {
 
 <script setup lang="ts">
 import { computed, nextTick, shallowRef, watch } from "vue";
+import { tradeListsLoading } from "@/assets/data";
 import { parseClipboard } from "@/parser";
 import { Host, MainProcess } from "@/web/background/IPC";
 import { useI18nNs } from "@/web/i18n";
@@ -78,6 +79,10 @@ if (canAskAi()) {
     pressX.value = e.position.x;
     wm.show(props.config.wmId);
     focusChat();
+    const first = read.value;
+    void tradeListsLoading()?.then(() => {
+      if (read.value === first) read.value = readItem(e.clipboard);
+    }); // The download ends without the lists too
   });
   // The page gets the keys only after the copy of the item
   watch(wm.active, (isActive) => {

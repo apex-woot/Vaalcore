@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { init } from "@/assets/data";
+import * as Data from "@/assets/data";
 import { MagicItem, RareItem } from "@specs/Parser/items";
 import { setupTests } from "@specs/vitest.setup";
 import type { ParsedItem } from "@/parser";
@@ -63,7 +63,7 @@ const settle = async () => {
 beforeEach(async () => {
   vi.useFakeTimers();
   setupTests();
-  await init("en");
+  await Data.init("en");
   searched = [];
   again = [];
   filePrice = undefined;
@@ -119,6 +119,41 @@ describe("the pricer of the clicked items", () => {
     loaded();
     await settle();
     expect([status("a"), status("b")]).toEqual(["priced", undefined]);
+    expect(searched).toEqual([]);
+  });
+
+  it("waits for the trade lists before it reads an item, and forgets one of another picture", async () => {
+    const { click, clear, status } = start();
+    const lists = Promise.withResolvers<void>();
+    const loads = vi
+      .spyOn(Data, "tradeListsLoading")
+      .mockReturnValue(lists.promise);
+    click("old", MagicItem.rawText);
+    clear();
+    click("a", RareItem.rawText);
+    await settle();
+    expect(status("a")).toBe("pricing");
+    expect(searched).toEqual([]);
+
+    loads.mockRestore();
+    lists.resolve();
+    await settle();
+    expect(searched).toEqual([RareItem.rawText]);
+  });
+
+  it("searches nothing when the mode ended while an item waited for the trade lists", async () => {
+    const { click, dropQueue, status } = start();
+    const lists = Promise.withResolvers<void>();
+    const loads = vi
+      .spyOn(Data, "tradeListsLoading")
+      .mockReturnValue(lists.promise);
+    click("a", RareItem.rawText);
+    dropQueue();
+    expect(status("a")).toBeUndefined();
+
+    loads.mockRestore();
+    lists.resolve();
+    await settle();
     expect(searched).toEqual([]);
   });
 

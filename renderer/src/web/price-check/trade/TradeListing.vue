@@ -113,7 +113,7 @@
 </template>
 
 <script lang="ts">
-import { defineComponent, computed, watch, PropType } from "vue";
+import { defineComponent, computed, PropType, shallowRef } from "vue";
 import { injectShowBrowser } from "@/web/overlay/injections";
 import { useI18nNs } from "@/web/i18n";
 import UiErrorBox from "@/web/ui/UiErrorBox.vue";
@@ -121,7 +121,6 @@ import { builtInBrowserLink, searchPage } from "./trade-page";
 import { priceCheckConfig } from "@/web/price-check/price-check-config";
 import { ItemFilters, StatFilter } from "../filters/interfaces";
 import { ParsedItem } from "@/parser";
-import { artificialSlowdown } from "./artificial-slowdown";
 import OnlineFilter from "./OnlineFilter.vue";
 import TradeLinks from "./TradeLinks.vue";
 import TradeItem from "./TradeItem.vue";
@@ -129,8 +128,6 @@ import { useTradeApi } from "./trade-api";
 import { GEM, GRANTS_REAL_SKILL } from "@/parser/meta";
 import ExtractionValue from "./ExtractionValue.vue";
 import SuggestedPrice from "./SuggestedPrice.vue";
-
-const slowdown = artificialSlowdown(900);
 
 // Empty rows keep the height while a search loads, and as many as this fit in .trade-results without scrolling
 const MIN_ROWS = 17;
@@ -160,15 +157,18 @@ export default defineComponent({
   },
   setup(props) {
     const widget = computed(() => priceCheckConfig());
-    watch(
-      () => props.item,
-      (item) => {
-        slowdown.reset(item);
-      },
-      { immediate: true },
-    );
+    const trade = useTradeApi();
 
-    const { error, searchResult, groupedResults, search } = useTradeApi();
+    // The item changes before its search starts, and until then the results are those of the last one
+    const searchedItem = shallowRef<ParsedItem>();
+    const isSearched = computed(() => searchedItem.value === props.item);
+    const error = computed(() => (isSearched.value ? trade.error.value : null));
+    const searchResult = computed(() =>
+      isSearched.value ? trade.searchResult.value : null,
+    );
+    const listings = computed(() =>
+      isSearched.value ? trade.groupedResults.value : [],
+    );
 
     const showBrowser = injectShowBrowser();
 
@@ -186,21 +186,20 @@ export default defineComponent({
     return {
       t,
       list: searchResult,
-      listings: groupedResults,
+      listings,
       listingsLoading: computed(
         () =>
-          !slowdown.isReady.value ||
           !searchResult.value ||
-          (searchResult.value.result.length > 0 &&
-            groupedResults.value.length === 0),
+          (searchResult.value.result.length > 0 && listings.value.length === 0),
       ),
       groupedResults: computed(() => {
-        const rows = slowdown.isReady.value ? groupedResults.value : [];
+        const rows = listings.value;
         const empty = Math.max(0, MIN_ROWS - rows.length);
         return [...rows, ...Array<undefined>(empty)];
       }),
       execSearch: () => {
-        void search(props.filters, props.stats, props.item); // search() sets error when it fails
+        searchedItem.value = props.item;
+        void trade.search(props.filters, props.stats, props.item); // search() sets error when it fails
       },
       execFilterExaltDivine: () => {
         props.filters.trade.currency = "exalted_divine";
@@ -225,10 +224,10 @@ export default defineComponent({
         () => props.item.category && GRANTS_REAL_SKILL.has(props.item.category),
       ),
       isLikelyPriceFixed: computed(() => {
-        if (groupedResults.value.length <= 15) {
+        if (listings.value.length <= 15) {
           return false;
         }
-        const commonCurrencyPrices = groupedResults.value.filter((res) => {
+        const commonCurrencyPrices = listings.value.filter((res) => {
           return (
             // is a common currency
             /chaos|exalted|divine/i.test(res.priceCurrency) ||
