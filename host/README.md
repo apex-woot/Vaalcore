@@ -34,7 +34,18 @@ A setting or a hotkey that the app cannot read is left out, and the rest works. 
 line.
 
 Before a new version changes the form of a saved config, the app copies the old file to
-`config-before-upgrade-<time>.json` beside it, since an older version cannot read the new one.
+`config-before-upgrade-<time>.json` beside it, since an older version cannot read the new one. To go back to the older
+version:
+
+1. Choose "Open Config Folder" in the menu of the icon, and then quit the app.
+2. That folder is `kalandra` in `~/Library/Application Support` on a Mac, in `%APPDATA%` on Windows and in `~/.config` on
+   Linux.
+3. In its folder `apt-data`, rename `config.json`, and copy `config-before-upgrade-<time>.json` to `config.json`. With
+   more than one copy, take the one with the highest number.
+4. Start the older version. It has the settings from before the upgrade, without later changes.
+
+A `config.json` that is no config, such as one that another program cut off, stays as `config-broken-<time>.json`. When a
+save fails, the Settings window says why, and the app saves the settings again when the overlay closes.
 
 ## Start the game with Boost
 
