@@ -200,15 +200,21 @@ impl ConfigStore {
             return Err(io::Error::other("the last read of the config failed"));
         }
         let new = config_version(contents).map_err(io::Error::other)?;
-        let old = fs::read_to_string(&self.file).ok().and_then(|text| config_version(&text).ok());
+        // The file can have changed since the page got it
+        let old = match fs::read(&self.file) {
+            Err(error) if error.kind() == ErrorKind::NotFound => None,
+            read => Some(str::from_utf8(&read?).map_or(Err("it is not text"), config_version)),
+        };
         if self.is_repaired {
             self.back_up("before-repair")?;
             self.remove_old_repairs();
             self.is_repaired = false;
         }
-        if old.is_some_and(|old| old < new) {
+        match old {
             // An older version of the app cannot read the new one
-            self.back_up("before-upgrade")?;
+            Some(Ok(old)) if old < new => self.back_up("before-upgrade")?,
+            Some(Err(_)) => self.back_up("broken")?,
+            _ => {}
         }
         replace_file(&self.file, contents.as_bytes())
     }
@@ -371,6 +377,38 @@ pub mod tests {
             sleep(Duration::from_millis(2)); // the name of a copy has its time
         }
         assert_eq!(copies("repair").len(), 5);
+    }
+
+    #[test]
+    fn copies_a_file_that_is_no_config_before_a_save() {
+        let folder = temporary_folder();
+        let mut store = ConfigStore::new(&folder);
+        store.save(&config(64)).unwrap();
+        for broken in [&b"{\"configVersion\":64"[..], b"\xff\xfe{\0}\0"] {
+            fs::write(&store.file, broken).unwrap();
+            store.save(&config(86)).unwrap();
+            let entries = fs::read_dir(folder.join("apt-data")).unwrap().flatten();
+            let copies: Vec<_> = entries
+                .filter(|entry| entry.file_name().to_string_lossy().starts_with("config-broken-"))
+                .map(|entry| fs::read(entry.path()).unwrap())
+                .collect();
+            assert!(copies.iter().any(|copy| copy == broken), "{copies:?}");
+            assert_eq!(store.load().0, config(86));
+            sleep(Duration::from_millis(2)); // the name of a copy has its time
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn saves_nothing_over_a_file_it_cannot_read() {
+        let folder = temporary_folder();
+        let mut store = ConfigStore::new(&folder);
+        store.save(&config(64)).unwrap();
+        // A read through this link fails, also for root, while a rename would replace the link
+        fs::remove_file(&store.file).unwrap();
+        std::os::unix::fs::symlink(&folder, &store.file).unwrap();
+        assert!(store.save(&config(86)).is_err());
+        assert!(store.file.is_symlink());
     }
 
     #[test]
